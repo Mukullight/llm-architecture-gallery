@@ -62,7 +62,6 @@ for m in models:
 rows.sort(key=lambda r: (r["date"], r["name"].lower()))
 width = len(str(len(rows)))
 os.makedirs(OUT, exist_ok=True)
-index = []
 for i, r in enumerate(rows, 1):
     folder = f"{i:0{width}d}_{r['date']}_{r['slug']}"
     d = os.path.join(OUT, folder)
@@ -95,22 +94,11 @@ for i, r in enumerate(rows, 1):
     meta["related_concepts"] = [t for t, _ in r["concepts"]]
     meta["links"] = {t: u for t, u in r["reading"]}
     json.dump(meta, open(os.path.join(d, "metadata.json"), "w"), indent=2, ensure_ascii=False)
-    index.append((i, folder, r))
 
-T = ["# LLM Architecture Gallery — chronological index", "",
-     f"One folder per architecture in Sebastian Raschka's [LLM Architecture Gallery]({GALLERY}), "
-     f"sorted from the oldest release to the newest ({len(rows)} architectures, {rows[0]['date']} → {rows[-1]['date']}).", "",
-     "**Browse it as a release calendar:** https://mukullight.github.io/llm-architecture-gallery/ (click a day to open that architecture).", "",
-     "Each folder holds a `README.md` (diagram, specs, training facts, a math overview of every layer, links) and a `metadata.json` with the same data.", "",
-     "All content and diagrams are by Sebastian Raschka; this repo is an unofficial index that links back to the original. "
-     "Folder names are `NNN_release-date_slug`, so they list in release order.", "",
-     "| # | Release date | Architecture | Company | Decoder type | Scale |", "|---|---|---|---|---|---|"]
-for i, folder, r in index:
-    T.append(f"| {i} | {r['date']} | [{md(r['name'])}](./{folder}/) | {md(r['company'])} | {md(r['decoder'])} | {md(r['scale'])} |")
-T += ["", "Regenerate with `python3 scripts/build.py <output-dir>` after re-downloading the pages (see `scripts/`).", ""]
-open(os.path.join(OUT, "README.md"), "w").write("\n".join(T))
 print(len(rows), "folders written")
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import build_index  # noqa: E402
 import math_overview  # noqa: E402
 math_overview.main(OUT)
+build_index.main(OUT)

@@ -1,166 +1,287 @@
-# LLM Architecture Gallery — chronological index
+# LLM Architecture Gallery: a chronological index
 
-One folder per architecture in Sebastian Raschka's [LLM Architecture Gallery](https://sebastianraschka.com/llm-architecture-gallery/), sorted from the oldest release to the newest (152 architectures, 2019-11-05 → 2026-12-25).
+Every architecture in Sebastian Raschka's [LLM Architecture Gallery](https://sebastianraschka.com/llm-architecture-gallery/), in the order it was released, with one folder for each.
 
-**Browse it as a release calendar:** https://mukullight.github.io/llm-architecture-gallery/ (click a day to open that architecture).
+<!-- index-stats:start -->
+**152 architectures from 57 organizations**, released between 5&nbsp;Nov&nbsp;2019 and 25&nbsp;Dec&nbsp;2026.
+<!-- index-stats:end -->
 
-Each folder holds a `README.md` (diagram, specs, training facts, a math overview of every layer, links) and a `metadata.json` with the same data.
+- **[Browse the release calendar](https://mukullight.github.io/llm-architecture-gallery/)**: click a day to open what came out on it
+- [Why I made this](#why-i-made-this)
+- [The five parts that stay the same](#the-five-parts-that-stay-the-same)
+- [When each idea first shows up](#when-each-idea-first-shows-up)
+- [The index](#the-index)
+- [What is in each folder](#what-is-in-each-folder)
 
-All content and diagrams are by Sebastian Raschka; this repo is an unofficial index that links back to the original. Folder names are `NNN_release-date_slug`, so they list in release order.
+The architecture content and diagrams are Sebastian Raschka's. This is an unofficial index that links back to the original.
 
-| # | Release date | Architecture | Company | Decoder type | Scale |
+## Why I made this
+
+The transformer is the basis for much of modern language model development, and I honestly wish there were more hours in the day to keep up with it. The pace is almost unparalleled, and the scaling laws seem to be holding up pretty well. I have been keeping track of everything happening in the industry, and it has been hectic, to say the least.
+
+To an outsider, each new model release looks like a new phone: the same product with a few new features. What goes on behind it is very different. Behind the big banner launch is a stack of Lego blocks. Performance improves either because someone changed the architecture or because they changed the raw material being fed into it. It can be a tiny tweak here, a big change there, or simply a recombination of methods that worked before.
+
+The original transformer was [designed for translation](https://arxiv.org/abs/1706.03762). A couple of months ago I did a detailed breakdown of GPT-2, which uses a slightly different variant: the autoregressive, decoder-only model. If you are looking for a refresher, it's here: [Inside the Transformer](https://factity.github.io/safe-ai/interp_test).
+
+We have come a long way since GPT-2. Models have become multimodal and more and more capable, and they have worked their way into almost every part of the traditional sciences. In 2026 the open model ecosystem was all fireworks, with a new release every few days and every company competing to roll out something better.
+
+Then, over the new year, I opened my newsletters and came across [Sebastian Raschka's year-end review](https://magazine.sebastianraschka.com/p/the-state-of-llms-2026), and with it his [LLM Architecture Gallery](https://sebastianraschka.com/llm-architecture-gallery/). I had stumbled onto a gold mine. Sebastian is no stranger to the ML world: if you are in it, you have probably heard of him, watched one of his lectures on YouTube or signed up for his newsletter. He has put the major architectures and how they were trained into a series of diagrams, with the specs and related posts attached.
+
+Normally, to understand one architecture, you spend hours or days going through a research paper just to find out what changed and how they managed to train it. I'm not sure about you, but I have the attention span of a squirrel, and to me that is a nightmare. Having every architecture and its major changes laid out in one place makes it much easier to see how they all relate. Better training data and more efficient hardware matter a great deal too, but the architecture is the foundation these models are built on.
+
+I highly recommend having a look at the [original gallery](https://sebastianraschka.com/llm-architecture-gallery/) and its diagrams to get the gist. What I have done here is lay out the flow of changes in order, to make the timeline a tad easier to follow. I cleared my schedule for the day just to finish this, haha. It felt important enough.
+
+If this is your first time reading something of mine: most of my work is about AI safety, so this is a slight detour, but an important one. It is based heavily on Sebastian's work, and I credit it everywhere I use it. Covering all of this without losing your attention is a gargantuan endeavour, but I'm going to try anyway.
+
+## The five parts that stay the same
+
+Almost every model here is built from the same five parts. What changes is which variant of each part it uses, how that variant is calculated, and how the parts are stacked.
+
+How do we get a machine to understand human language, let alone write a good paragraph or a whole story? It all begins with the tokenizer.
+
+1. **Tokenizer.** Cuts the text into pieces, called tokens, and gives each one a number from a fixed vocabulary.
+2. **Embeddings.** A table that turns each token's number into a vector the model can work with.
+3. **Attention pattern.** Lets each token look back at the tokens before it and take in what matters. Long inputs make this expensive, so this is where most of the new ideas are.
+4. **Feed-forward layer.** Processes each token on its own. A dense model sends every token through one network. A mixture-of-experts (MoE) model has many, and picks a few for each token. That is why a size can read "671B total, 37B active".
+5. **Decoder.** Joins attention and feed-forward into a block, and stacks that block many times: 48 in GPT-2 XL, 61 in DeepSeek V3.
+
+The biggest exception is [xLSTM](./010_2025-03-17_xlstm-7b/), which has no attention at all.
+
+## When each idea first shows up
+
+The flow of changes in one table. "First seen" means the first model in this gallery that is tagged with the idea. Many of the ideas are older than that, and the gallery doesn't cover every model. Each name links to Sebastian's explanation.
+
+<!-- index-ideas:start -->
+| First seen | Idea | Part | What it does | First model here | Models |
 |---|---|---|---|---|---|
-| 1 | 2019-11-05 | [GPT-2 XL (1.5B)](./001_2019-11-05_gpt-2-xl-1-5b/) | OpenAI | Dense | 1.5B parameters |
-| 2 | 2024-04-18 | [Llama 3 (8B)](./002_2024-04-18_llama-3-8b/) | Meta | Dense | 8B parameters |
-| 3 | 2024-09-25 | [Llama 3.2 (1B)](./003_2024-09-25_llama-3-2-1b/) | Meta | Dense | 1B parameters |
-| 4 | 2024-09-25 | [Llama 3.2 (3B)](./004_2024-09-25_llama-3-2-3b/) | Meta | Dense | 3B parameters |
-| 5 | 2024-11-25 | [OLMo 2 (7B)](./005_2024-11-25_olmo-2-7b/) | Ai2 | Dense | 7B parameters |
-| 6 | 2024-12-12 | [Phi-4 (14B)](./006_2024-12-12_phi-4/) | Microsoft | Dense | 14B parameters |
-| 7 | 2024-12-26 | [DeepSeek V3 (671B)](./007_2024-12-26_deepseek-v3/) | DeepSeek | Sparse MoE | 671B total, 37B active (5.5% active) |
-| 8 | 2025-01-20 | [DeepSeek R1 (671B)](./008_2025-01-20_deepseek-r1/) | DeepSeek | Sparse MoE | 671B total, 37B active (5.5% active) |
-| 9 | 2025-03-11 | [Gemma 3 (27B)](./009_2025-03-11_gemma-3-27b/) | Google | Dense | 27B parameters |
-| 10 | 2025-03-17 | [xLSTM (7B)](./010_2025-03-17_xlstm-7b/) | NXAI | Recurrent | 7B parameters |
-| 11 | 2025-03-18 | [Mistral Small 3.1 (24B)](./011_2025-03-18_mistral-small-3-1-24b/) | Mistral AI | Dense | 24B parameters |
-| 12 | 2025-04-05 | [Llama 4 Maverick (400B)](./012_2025-04-05_llama-4-maverick/) | Meta | Sparse MoE | 400B total, 17B active (4.3% active) |
-| 13 | 2025-04-28 | [Qwen3 (0.6B)](./013_2025-04-28_qwen3-0-6b/) | Alibaba Cloud | Dense | 0.6B parameters |
-| 14 | 2025-04-28 | [Qwen3 (235B-A22B)](./014_2025-04-28_qwen3-235b-a22b/) | Alibaba Cloud | Sparse MoE | 235B total, 22B active (9.4% active) |
-| 15 | 2025-04-28 | [Qwen3 (30B-A3B)](./015_2025-04-28_qwen3-30b-a3b/) | Alibaba Cloud | Sparse MoE | 30B total, 3B active (10% active) |
-| 16 | 2025-04-28 | [Qwen3 (32B)](./016_2025-04-28_qwen3-32b/) | Alibaba Cloud | Dense | 32B parameters |
-| 17 | 2025-04-28 | [Qwen3 (4B)](./017_2025-04-28_qwen3-4b/) | Alibaba Cloud | Dense | 4B parameters |
-| 18 | 2025-04-28 | [Qwen3 (8B)](./018_2025-04-28_qwen3-8b/) | Alibaba Cloud | Dense | 8B parameters |
-| 19 | 2025-06-19 | [SmolLM3 (3B)](./019_2025-06-19_smollm3-3b/) | Hugging Face | Dense | 3B parameters |
-| 20 | 2025-07-10 | [Kimi K2 (1T)](./020_2025-07-10_kimi-k2/) | Moonshot AI | Sparse MoE | 1T total, 32B active (3.2% active) |
-| 21 | 2025-07-28 | [GLM-4.5 (355B)](./021_2025-07-28_glm-4-5-355b/) | Z.ai | Sparse MoE | 355B total, 32B active (9% active) |
-| 22 | 2025-07-28 | [GLM-4.5-Air (106B)](./022_2025-07-28_glm-4-5-air/) | Z.ai | Sparse MoE | 106B total, 12B active (11.3% active) |
-| 23 | 2025-07-31 | [Qwen3 Coder Flash (30B-A3B)](./023_2025-07-31_qwen3-coder-flash-30b-a3b/) | Alibaba Cloud | Sparse MoE | 30B total, 3.3B active (11% active) |
-| 24 | 2025-08-04 | [GPT-OSS (120B)](./024_2025-08-04_gpt-oss-120b/) | OpenAI | Sparse MoE | 117B total, 5.1B active (4.4% active) |
-| 25 | 2025-08-04 | [GPT-OSS (20B)](./025_2025-08-04_gpt-oss-20b/) | OpenAI | Sparse MoE | 21B total, 3.6B active (17.1% active) |
-| 26 | 2025-08-14 | [Gemma 3 (270M)](./026_2025-08-14_gemma-3-270m/) | Google | Dense | 270M parameters |
-| 27 | 2025-08-22 | [Grok 2.5 (270B)](./027_2025-08-22_grok-2-5-270b/) | xAI | Sparse MoE | 270B total, 115B active (42.6% active) |
-| 28 | 2025-09-09 | [Qwen3 Next (80B-A3B)](./028_2025-09-09_qwen3-next-80b-a3b/) | Alibaba Cloud | Sparse hybrid | 80B total, 3B active (3.8% active) |
-| 29 | 2025-10-23 | [MiniMax M2 (230B)](./029_2025-10-23_minimax-m2-230b/) | MiniMax | Sparse MoE | 230B total, 10B active (4.3% active) |
-| 30 | 2025-10-29 | [Ouro-Thinking (2.6B)](./030_2025-10-29_ouro-thinking-2-6b/) | ByteDance | Dense | 2.6B parameters |
-| 31 | 2025-10-30 | [Kimi Linear (48B-A3B)](./031_2025-10-30_kimi-linear-48b-a3b/) | Moonshot AI | Sparse hybrid | 48B total, 3B active (6.3% active) |
-| 32 | 2025-11-20 | [OLMo 3 (32B)](./032_2025-11-20_olmo-3-32b/) | Ai2 | Dense | 32B parameters |
-| 33 | 2025-11-20 | [OLMo 3 (7B)](./033_2025-11-20_olmo-3-7b/) | Ai2 | Dense | 7B parameters |
-| 34 | 2025-11-26 | [INTELLECT-3 (106B)](./034_2025-11-26_intellect-3/) | Prime Intellect | Sparse MoE | 106B total, 12B active (11.3% active) |
-| 35 | 2025-12-01 | [DeepSeek V3.2 (671B)](./035_2025-12-01_deepseek-v3-2/) | DeepSeek | Sparse MoE | 671B total, 37B active (5.5% active) |
-| 36 | 2025-12-02 | [Mistral Large 3 (673B)](./036_2025-12-02_mistral-large-3/) | Mistral AI | Sparse MoE | 673B total, 41B active (6.1% active) |
-| 37 | 2025-12-04 | [Nemotron 3 Nano (30B-A3B)](./037_2025-12-04_nemotron-3-nano-30b-a3b/) | NVIDIA | Hybrid MoE | 30B total, 3B active (10% active) |
-| 38 | 2025-12-16 | [Xiaomi MiMo-V2-Flash (309B)](./038_2025-12-16_xiaomi-mimo-v2-flash-309b/) | Xiaomi | Sparse MoE | 309B total, 15B active (4.9% active) |
-| 39 | 2025-12-22 | [GLM-4.7 (355B)](./039_2025-12-22_glm-4-7-355b/) | Z.ai | Sparse MoE | 355B total, 32B active (9% active) |
-| 40 | 2026-01-27 | [Arcee AI Trinity Large (400B)](./040_2026-01-27_arcee-ai-trinity-large-400b/) | Arcee AI | Sparse MoE | 400B total, 13B active (3.3% active) |
-| 41 | 2026-01-27 | [Kimi K2.5 (1T)](./041_2026-01-27_kimi-k2-5/) | Moonshot AI | Sparse MoE | 1T total, 32B active (3.2% active) |
-| 42 | 2026-01-28 | [LongCat-Flash-Lite (68.5B-A3B)](./042_2026-01-28_longcat-flash-lite-68-5b-a3b/) | Meituan | Sparse MoE | 68.5B total, ~3B active avg (4.4% active) |
-| 43 | 2026-02-01 | [Step 3.5 Flash (196B)](./043_2026-02-01_step-3-5-flash-196b/) | StepFun | Sparse MoE | 196B total, 11B active (5.6% active) |
-| 44 | 2026-02-10 | [Nanbeige 4.1 (3B)](./044_2026-02-10_nanbeige-4-1-3b/) | BOSS Zhipin | Dense | 3B parameters |
-| 45 | 2026-02-11 | [GLM-5 (744B)](./045_2026-02-11_glm-5-744b/) | Z.ai | Sparse MoE | 744B total, 40B active (5.4% active) |
-| 46 | 2026-02-12 | [MiniMax-M2.5 (230B)](./046_2026-02-12_minimax-m2-5-230b/) | MiniMax | Sparse MoE | 230B total, 10B active (4.3% active) |
-| 47 | 2026-02-13 | [Tiny Aya (3.35B)](./047_2026-02-13_tiny-aya-3-35b/) | Cohere | Dense | 3.35B parameters |
-| 48 | 2026-02-15 | [Ling 2.5 (1T)](./048_2026-02-15_ling-2-5-1t/) | InclusionAI | Sparse hybrid | 1T total, 63B active (6.3% active) |
-| 49 | 2026-02-16 | [Qwen3.5 (397B)](./049_2026-02-16_qwen3-5-397b/) | Alibaba Cloud | Sparse hybrid | 397B total, 17B active (4.3% active) |
-| 50 | 2026-03-03 | [Sarvam (105B)](./050_2026-03-03_sarvam-105b/) | Sarvam AI | Sparse MoE | 105B total, 10.3B active (9.8% active) |
-| 51 | 2026-03-03 | [Sarvam (30B)](./051_2026-03-03_sarvam-30b/) | Sarvam AI | Sparse MoE | 30B total, 2.4B active (8% active) |
-| 52 | 2026-03-11 | [Nemotron 3 Super (120B-A12B)](./052_2026-03-11_nemotron-3-super-120b-a12b/) | NVIDIA | Hybrid MoE | 120B total, 12B active (10% active) |
-| 53 | 2026-03-16 | [Mistral Small 4 (119B)](./053_2026-03-16_mistral-small-4/) | Mistral AI | Sparse MoE | 119B total, 6.63B active (5.6% active) |
-| 54 | 2026-03-16 | [Nemotron 3 Nano (4B)](./054_2026-03-16_nemotron-3-nano-4b/) | NVIDIA | Dense hybrid | 4B parameters |
-| 55 | 2026-03-18 | [MiniMax M2.7 (230B)](./055_2026-03-18_minimax-m2-7-230b/) | MiniMax | Sparse MoE | 230B total, 10B active (4.3% active) |
-| 56 | 2026-04-02 | [Gemma 4 (26B-A4B)](./056_2026-04-02_gemma-4-26b-a4b/) | Google | Sparse MoE | 25.2B total, 3.8B active (15.1% active) |
-| 57 | 2026-04-02 | [Gemma 4 (31B)](./057_2026-04-02_gemma-4-31b/) | Google | Dense | 30.7B parameters |
-| 58 | 2026-04-02 | [Gemma 4 (E2B)](./058_2026-04-02_gemma-4-e2b/) | Google | Dense | 5.1B parameters (2.3B effective) |
-| 59 | 2026-04-02 | [Gemma 4 (E4B)](./059_2026-04-02_gemma-4-e4b/) | Google | Dense | 8B parameters (4.5B effective) |
-| 60 | 2026-04-07 | [GLM-5.1 (744B)](./060_2026-04-07_glm-5-1/) | Z.ai | Sparse MoE | 744B total, 40B active (5.4% active) |
-| 61 | 2026-04-15 | [Qwen3.6 (35B-A3B)](./061_2026-04-15_qwen3-6-35b-a3b/) | Alibaba Cloud | Sparse hybrid | 35B total, 3B active (8.6% active) |
-| 62 | 2026-04-20 | [Kimi K2.6 (1T)](./062_2026-04-20_kimi-k2-6/) | Moonshot AI | Sparse MoE | 1T total, 32B active (3.2% active) |
-| 63 | 2026-04-22 | [Qwen3.6 (27B)](./063_2026-04-22_qwen3-6-27b/) | Alibaba Cloud | Dense hybrid | 27B parameters |
-| 64 | 2026-04-22 | [Xiaomi MiMo-V2.5 (310B)](./064_2026-04-22_xiaomi-mimo-v2-5-310b/) | Xiaomi | Sparse omnimodal MoE | 310B total, 15B active (4.8% active) |
-| 65 | 2026-04-22 | [Xiaomi MiMo-V2.5-Pro (1.02T)](./065_2026-04-22_xiaomi-mimo-v2-5-pro-1-02t/) | Xiaomi | Sparse MoE | 1.02T total, 42B active (4.1% active) |
-| 66 | 2026-04-23 | [Ling 2.6 (1T)](./066_2026-04-23_ling-2-6-1t/) | InclusionAI | Sparse hybrid | 1T total, 63B active (6.3% active) |
-| 67 | 2026-04-23 | [Tencent Hy3-preview (295B-A21B)](./067_2026-04-23_tencent-hy3-preview-295b-a21b/) | Tencent | Sparse MoE | 295B total, 21B active (7.1% active) |
-| 68 | 2026-04-24 | [DeepSeek V4-Flash (284B)](./068_2026-04-24_deepseek-v4-flash/) | DeepSeek | Sparse MoE | 284B total, 13B active (4.6% active) |
-| 69 | 2026-04-24 | [DeepSeek V4-Pro (1.6T)](./069_2026-04-24_deepseek-v4-pro/) | DeepSeek | Sparse MoE | 1.6T total, 49B active (3.1% active) |
-| 70 | 2026-04-28 | [Laguna XS.2 (33B)](./070_2026-04-28_laguna-xs-2/) | Poolside | Sparse MoE | 33B total, 3B active (9.1% active) |
-| 71 | 2026-04-29 | [Granite 4.1 (30B)](./071_2026-04-29_granite-4-1-30b/) | IBM | Dense | 30B parameters |
-| 72 | 2026-05-06 | [ZAYA1-8B (8.4B)](./072_2026-05-06_zaya1-8b/) | Zyphra | Sparse MoE | 8.4B total, 760M active/token (9% active) |
-| 73 | 2026-05-20 | [Command A+ (218B-A25B)](./073_2026-05-20_command-a-218b-a25b/) | Cohere | Sparse MoE | 218B total, 25B active/token (11.5% active) |
-| 74 | 2026-05-28 | [LFM2.5 (1.2B)](./074_2026-05-28_lfm2-5-1-2b/) | Liquid AI | Dense hybrid | 1.2B parameters |
-| 75 | 2026-05-28 | [LFM2.5 (350M)](./075_2026-05-28_lfm2-5-350m/) | Liquid AI | Dense hybrid | 350M parameters |
-| 76 | 2026-05-28 | [LFM2.5 (8B-A1B)](./076_2026-05-28_lfm2-5-8b-a1b/) | Liquid AI | Sparse hybrid | 8.3B total, 1.5B active (18.1% active) |
-| 77 | 2026-06-01 | [JetBrains Mellum2 Thinking (12B-A2.5B)](./077_2026-06-01_jetbrains-mellum2-thinking-12b-a2-5b/) | JetBrains | Sparse MoE | 12B total, 2.5B active (20.8% active) |
-| 78 | 2026-06-03 | [Gemma 4 (12B)](./078_2026-06-03_gemma-4-12b/) | Google | Dense | 12B parameters |
-| 79 | 2026-06-04 | [Nemotron 3 Ultra (550B-A55B)](./079_2026-06-04_nemotron-3-ultra-550b-a55b/) | NVIDIA | Hybrid MoE | 550B total, 55B active (10% active) |
-| 80 | 2026-06-05 | [North Mini Code (30B-A3B)](./080_2026-06-05_north-mini-code-30b-a3b/) | Cohere | Sparse MoE | 30B total, 3B active (10% active) |
-| 81 | 2026-06-12 | [Kimi K2.7 Code (1T)](./081_2026-06-12_kimi-k2-7-code/) | Moonshot AI | Sparse MoE | 1T total, 32B active (3.2% active) |
-| 82 | 2026-06-13 | [MiniMax M3 (428B)](./082_2026-06-13_minimax-m3-428b/) | MiniMax | Sparse MoE | 428B total, 23B active (5.4% active) |
-| 83 | 2026-06-15 | [VibeThinker-3B (3B)](./083_2026-06-15_vibethinker-3b/) | Weibo | Dense | 3B parameters |
-| 84 | 2026-06-17 | [GLM-5.2 (744B)](./084_2026-06-17_glm-5-2/) | Z.ai | Sparse MoE | 744B total, 40B active (5.4% active) |
-| 85 | 2026-07-02 | [Laguna XS 2.1 (33B)](./085_2026-07-02_laguna-xs-2-1/) | Poolside | Sparse MoE | 33B total, 3B active (9.1% active) |
-| 86 | 2026-07-10 | [Soofi S (30B-A3B)](./086_2026-07-10_soofi-s-30b-a3b/) | SOOFI Consortium | Hybrid MoE | 31.6B total, 3.2B active (10.1% active) |
-| 87 | 2026-07-15 | [Inkling (975B)](./087_2026-07-15_inkling/) | Thinking Machines Lab | Sparse MoE | 975B total, 41B active (4.2% active) |
-| 88 | 2026-07-20 | [BTL-3 (27B)](./088_2026-07-20_btl-3-27b/) | Bad Theory Labs | Dense hybrid | 27B base + 934 MB LoRA adapter |
-| 89 | 2026-07-21 | [Antares (1B)](./089_2026-07-21_antares-1b/) | Cisco | Dense | 1B parameters |
-| 90 | 2026-07-21 | [Laguna S 2.1 (118B)](./090_2026-07-21_laguna-s-2-1/) | Poolside | Sparse MoE | 118B total, 8B active (6.8% active) |
-| 91 | 2026-07-21 | [Motif 3 Beta (314B)](./091_2026-07-21_motif-3-beta/) | Motif Technologies | Sparse MoE | 314B total, 13B active (4.1% active) |
-| 92 | 2026-07-21 | [Nanbeige 4.2 (3B)](./092_2026-07-21_nanbeige-4-2-3b/) | BOSS Zhipin | Dense | 4B total, 3B non-embedding |
-| 93 | 2026-07-22 | [Solar Open 2 (250B)](./093_2026-07-22_solar-open-2/) | Upstage | Sparse hybrid | 250B total, 15B active (6% active) |
-| 94 | 2026-07-24 | [Instella-MoE (16B-A3B)](./094_2026-07-24_instella-moe-16b-a3b/) | AMD | Sparse MoE | 16B total, 2.8B active (17.5% active) |
-| 95 | 2026-07-27 | [Kimi K3 (2.8T)](./095_2026-07-27_kimi-k3/) | Moonshot AI | Sparse hybrid | 2.8T total, 104B active (3.7% active) |
-| 96 | 2026-08-04 | [Ling 3.0 Flash (124B)](./096_2026-08-04_ling-3-0-flash/) | InclusionAI | Sparse hybrid | 124B total, 5.1B active (4.1% active) |
-| 97 | 2026-08-10 | [Muse Glimmer (30B)](./097_2026-08-10_muse-glimmer-30b/) | Meta | Dense | 29.6B parameters (including perception encoder) |
-| 98 | 2026-08-11 | [Nemotron 3.5 Lightning (30B-A3B)](./098_2026-08-11_nemotron-3-5-lightning-30b-a3b/) | NVIDIA | Hybrid MoE | 30B total, 3B active (10% active) |
-| 99 | 2026-08-14 | [Qwen3.8 (27B)](./099_2026-08-14_qwen3-8-27b/) | Alibaba Cloud | Dense hybrid | 27B parameters |
-| 100 | 2026-08-23 | [Ornith 1.5 (35B-A3B)](./100_2026-08-23_ornith-1-5-35b-a3b/) | Ornith | Sparse hybrid | 35B total, 3B active (8.6% active) |
-| 101 | 2026-08-26 | [GLM-5.3-Flash (320B)](./101_2026-08-26_glm-5-3-flash/) | Z.ai | Sparse hybrid | 320B total, 18B active (5.6% active) |
-| 102 | 2026-08-26 | [Qwen3.8-Flash-Next (125B-A6B)](./102_2026-08-26_qwen3-8-flash-next-125b-a6b/) | Alibaba Cloud | Sparse hybrid | 125B core, 6B active (4.8% active); plus 51B n-gram embeddings and 4B MTP |
-| 103 | 2026-08-28 | [Tencent Hy4-preview (770B-A49B)](./103_2026-08-28_tencent-hy4-preview-770b-a49b/) | Tencent | Sparse MoE | 770B backbone, 49B active (6.4% active); plus 10B MTP |
-| 104 | 2026-09-20 | [Step-5 Preview (600B)](./104_2026-09-20_step-5-preview-600b/) | StepFun | Sparse MoE | 600B total, 27B active (4.5% active) |
-| 105 | 2026-09-21 | [AliceAI-Foundation (80B-A3B-Base)](./105_2026-09-21_aliceai-foundation-80b-a3b-base/) | Yandex | Sparse hybrid | 80B total, 3B active (3.8% active) |
-| 106 | 2026-09-21 | [Xiaomi MiMo-V2.6-Flash-RL (309B)](./106_2026-09-21_xiaomi-mimo-v2-6-flash-rl-309b/) | Xiaomi | Sparse omnimodal MoE | 309B total, 15B active (4.9% active) |
-| 107 | 2026-09-21 | [Xiaomi MiMo-V2.6-Pro-RL (1.02T)](./107_2026-09-21_xiaomi-mimo-v2-6-pro-rl-1-02t/) | Xiaomi | Sparse omnimodal MoE | 1.02T total, 42B active (4.1% active) |
-| 108 | 2026-09-23 | [Ember-1 (2.8T)](./108_2026-09-23_ember-1/) | Fireworks AI | Sparse hybrid | 2.8T total, 104B active (3.7% active) |
-| 109 | 2026-09-27 | [Naive-N0.5-Flash (309B)](./109_2026-09-27_naive-n0-5-flash-309b/) | NaiveAI | Sparse MoE | 309B total, 15.5B active (5.0% active) |
-| 110 | 2026-10-03 | [Kolibri-1 (78B)](./110_2026-10-03_kolibri-1-78b/) | Aleph Alpha | Sparse MoE | 78B total, 3.46B active (4.4% active) |
-| 111 | 2026-10-13 | [Ling 3.1 Flash (560B)](./111_2026-10-13_ling-3-1-flash/) | InclusionAI | Sparse hybrid | 560B total, 25B active (4.5% active) |
-| 112 | 2026-10-15 | [Muse Spark Open (816B-A42B)](./112_2026-10-15_muse-spark-open-816b-a42b/) | Meta | Sparse MoE | 816B total, 42B active (5.1% active) |
-| 113 | 2026-10-15 | [Nemotron 3.5 Super VL (120B-A12B)](./113_2026-10-15_nemotron-3-5-super-vl-120b-a12b/) | NVIDIA | Hybrid MoE | 120B total, 12B active (10% active) |
-| 114 | 2026-10-16 | [Dory1.0 (4B)](./114_2026-10-16_dory1-0-4b/) | NVIDIA | Dense | 4B parameters |
-| 115 | 2026-10-16 | [Reflection Beam (501B)](./115_2026-10-16_reflection-beam-501b/) | Reflection | Sparse MoE | 501.3B total, 23.4B active (4.7% active) |
-| 116 | 2026-10-17 | [DeepSeek-V4.1-Flash-1017 (552B)](./116_2026-10-17_deepseek-v4-1-flash-1017/) | DeepSeek | Sparse MoE (causal encoder-decoder) | 552B backbone + 196B Engram; 8B active prefill, 16B active decode (2.9% of backbone) |
-| 117 | 2026-10-18 | [Recursive Flint (40B-A2.5B)](./117_2026-10-18_recursive-flint-40b-a2-5b/) | Recursive | Sparse MoE | 39.8B total, 2.5B active (6.3% active) |
-| 118 | 2026-10-19 | [MiniMax M3.1-Flash (428B)](./118_2026-10-19_minimax-m3-1-flash-428b/) | MiniMax | Sparse MoE | 428B total, 23B active (5.4% active) |
-| 119 | 2026-10-20 | [Domyn Edge (3.93B)](./119_2026-10-20_domyn-edge-3-93b/) | Domyn | Dense | 3.93B parameters |
-| 120 | 2026-10-24 | [Nanbeige 4.3 (33B)](./120_2026-10-24_nanbeige-4-3-33b/) | BOSS Zhipin | Dense | 33B parameters |
-| 121 | 2026-10-27 | [LFM3 (1.7B)](./121_2026-10-27_lfm3-1-7b/) | Liquid AI | Dense hybrid | 1.73B parameters |
-| 122 | 2026-10-29 | [Mistral Large 4 (1T)](./122_2026-10-29_mistral-large-4/) | Mistral AI | Sparse MoE | 1T total, 52B active (5.2% active) |
-| 123 | 2026-11-02 | [LongCat-2.5 (1.6T-A48B)](./123_2026-11-02_longcat-2-5-1-6t-a48b/) | Meituan | Sparse MoE | 1.6T total, ~48B active (3% active) |
-| 124 | 2026-11-04 | [Kimi K3.1 Pro (2.8T)](./124_2026-11-04_kimi-k3-1-pro/) | Moonshot AI | Sparse hybrid | 2.8T total, 104B active (3.7% active) |
-| 125 | 2026-11-05 | [ERNIE 5.5 Flash Base (280B)](./125_2026-11-05_ernie-5-5-flash-base/) | Baidu | Sparse MoE | 280B total, 14B active (5.0% active) |
-| 126 | 2026-11-06 | [Nous Research Arete (27B)](./126_2026-11-06_nous-research-arete-27b/) | Nous Research | Dense hybrid | 27B parameters |
-| 127 | 2026-11-12 | [Inkling 2 Small (594B)](./127_2026-11-12_inkling-2-small/) | Thinking Machines Lab | Sparse MoE | 594B total, 17B active (2.9% active) |
-| 128 | 2026-11-16 | [Datology XL (30B-A3B)](./128_2026-11-16_datology-xl-30b-a3b/) | DatologyAI | Sparse MoE | 30.4B total, 3.26B active (10.7% active) |
-| 129 | 2026-11-16 | [Tencent Hy4-flash (220B-A12B)](./129_2026-11-16_tencent-hy4-flash-220b-a12b/) | Tencent | Sparse MoE | 220B total (155.5B backbone, 63.5B Engram, plus vision encoder and drafter), 11.3B active per text token (5.1% of total, 7.3% of backbone) |
-| 130 | 2026-11-17 | [Marin Mochi (535B-A23B)](./130_2026-11-17_marin-mochi-535b-a23b/) | Open Athena | Sparse MoE | 535.48B total, 22.76B active non-embedding (4.3% active) |
-| 131 | 2026-11-19 | [Olala v1.0 Mini (7A1B)](./131_2026-11-19_olala-v1-0-mini-7a1b/) | OVHai LLM (OVHcloud) | Hybrid MoE | 6.8B total, ~1B active (~14.7% active) |
-| 132 | 2026-11-20 | [Inkling 2 Mini (26.4B)](./132_2026-11-20_inkling-2-mini/) | Thinking Machines Lab | Sparse MoE | 26.4B total, 3.4B unique active (12.9% active), 5.4B weight activations per token |
-| 133 | 2026-11-20 | [Tencent Hy4 (770B-A49B)](./133_2026-11-20_tencent-hy4-770b-a49b/) | Tencent | Sparse MoE | 770B backbone, 49B active (6.4% active), plus a 3.3B DFly2 drafter |
-| 134 | 2026-11-26 | [GigaChat 4 (708B-A41B)](./134_2026-11-26_gigachat-4-708b-a41b/) | Sber | Sparse hybrid | 708B total, 41B active (5.8% active) |
-| 135 | 2026-11-30 | [Olmicro (2.7B)](./135_2026-11-30_olmicro-2-7b/) | Ai2 | Dense hybrid | 2.69B parameters (2.53B non-embedding) |
-| 136 | 2026-12-01 | [Amazon Ergo (1.1T-A55B)](./136_2026-12-01_amazon-ergo-1-1t-a55b/) | Amazon | Sparse MoE | 1.1T total, 55B active (5.0% active) |
-| 137 | 2026-12-01 | [DR-Tulu2 (4B)](./137_2026-12-01_dr-tulu2-4b/) | Ai2 | Dense hybrid | 4.54B total (including the vision encoder) |
-| 138 | 2026-12-01 | [InfiX-V1 (209B-A14B)](./138_2026-12-01_infix-v1-209b-a14b/) | InfiX | Sparse MoE | 209B total, 14B active (6.7% active) |
-| 139 | 2026-12-02 | [OpenEuroLLM Prelude (9B)](./139_2026-12-02_openeurollm-prelude-9b/) | OpenEuroLLM | Dense | 9.095B total |
-| 140 | 2026-12-03 | [MiniMax M4 (2.74T-A66B)](./140_2026-12-03_minimax-m4-2-74t-a66b/) | MiniMax | Sparse MoE | 2.74T total, 66B active (2.4% active) |
-| 141 | 2026-12-03 | [Qwen4 (35B-A3B)](./141_2026-12-03_qwen4-35b-a3b/) | Alibaba Cloud | Sparse hybrid | 35B core, 3B active (8.6% active), plus 20B n-gram embeddings and 2B MTP |
-| 142 | 2026-12-14 | [DeepSeek-V4.1-Flash-1214 (552B)](./142_2026-12-14_deepseek-v4-1-flash-1214/) | DeepSeek | Sparse MoE (causal encoder-decoder) | 552B backbone + 196B Engram; 8B active prefill, 16B active decode (2.9% of backbone) |
-| 143 | 2026-12-17 | [Mistral 5 Flash Preview (422B-A24B)](./143_2026-12-17_mistral-5-flash-preview-422b-a24b/) | Mistral AI | Hybrid MoE | 422.1B total, 24.1B active (5.7% active) |
-| 144 | 2026-12-17 | [Mistral 5 Nano Preview (95B-A7B)](./144_2026-12-17_mistral-5-nano-preview-95b-a7b/) | Mistral AI | Hybrid MoE | 95.2B total, 6.7B active (7.0% active) |
-| 145 | 2026-12-18 | [INTELLECT-4 (284B)](./145_2026-12-18_intellect-4/) | Prime Intellect | Sparse MoE | 284B total, 13B active (4.6% active) |
-| 146 | 2026-12-18 | [Muse Glimmer 1.5 (30B)](./146_2026-12-18_muse-glimmer-1-5-30b/) | Meta | Dense | 29.6B parameters (including perception encoder) |
-| 147 | 2026-12-18 | [Nemotron Cascade 3 (30B-A3B)](./147_2026-12-18_nemotron-cascade-3-30b-a3b/) | NVIDIA | Hybrid MoE | 30B total, 3B active (10% active) |
-| 148 | 2026-12-22 | [Dory2.0 (4B)](./148_2026-12-22_dory2-0-4b/) | NVIDIA | Dense hybrid | 4B parameters |
-| 149 | 2026-12-22 | [Sage-NCP-Preview (9B)](./149_2026-12-22_sage-ncp-preview-9b/) | Shanghai AI Laboratory | Dense hybrid | 8.9B total |
-| 150 | 2026-12-23 | [GLM-5.4 (744B)](./150_2026-12-23_glm-5-4/) | Z.ai | Sparse MoE | 744B total, 40B active (5.4% active), 754B with the MTP layer |
-| 151 | 2026-12-24 | [Tencent Hy4.1-flash (220B-A12B)](./151_2026-12-24_tencent-hy4-1-flash-220b-a12b/) | Tencent | Sparse MoE | 220B total (155.5B backbone, 63.5B Engram, plus vision encoder and drafter), 11.3B active per text token (5.1% of total, 7.3% of backbone) |
-| 152 | 2026-12-25 | [Ling 3.3 Flash (560B)](./152_2026-12-25_ling-3-3-flash/) | InclusionAI | Sparse hybrid | 560B total, 25B active (4.5% active) |
+| 5&nbsp;Nov&nbsp;2019 | [Multi-head attention](https://sebastianraschka.com/llm-architecture-gallery/mha/) | Attention | Several attention heads run side by side, each with its own queries, keys and values | [GPT-2 XL (1.5B)](./001_2019-11-05_gpt-2-xl-1-5b/) | 4 |
+| 18&nbsp;Apr&nbsp;2024 | [RMSNorm](https://sebastianraschka.com/llms-from-scratch/ch04/09_rmsnorm/) | Decoder | A simpler LayerNorm: rescales each vector without subtracting its mean | [Llama 3 (8B)](./002_2024-04-18_llama-3-8b/) | 150 |
+| 18&nbsp;Apr&nbsp;2024 | [Grouped-query attention](https://sebastianraschka.com/llm-architecture-gallery/gqa/) | Attention | Groups of query heads share keys and values, so the KV cache shrinks | [Llama 3 (8B)](./002_2024-04-18_llama-3-8b/) | 102 |
+| 18&nbsp;Apr&nbsp;2024 | [Rotary position embedding](https://magazine.sebastianraschka.com/p/understanding-positional-embeddings) | Attention | Encodes position by rotating queries and keys instead of adding a position vector | [Llama 3 (8B)](./002_2024-04-18_llama-3-8b/) | 123 |
+| 25&nbsp;Nov&nbsp;2024 | [QK-Norm](https://sebastianraschka.com/llm-architecture-gallery/qk-norm/) | Attention | Normalizes queries and keys before they are compared, for steadier training | [OLMo 2 (7B)](./005_2024-11-25_olmo-2-7b/) | 58 |
+| 26&nbsp;Dec&nbsp;2024 | [Multi-head latent attention](https://sebastianraschka.com/llm-architecture-gallery/mla/) | Attention | Stores a compressed version of the keys and values, so the KV cache shrinks | [DeepSeek V3 (671B)](./007_2024-12-26_deepseek-v3/) | 40 |
+| 26&nbsp;Dec&nbsp;2024 | [Mixture of experts](https://sebastianraschka.com/llm-architecture-gallery/moe/) | Feed-forward | Many feed-forward networks; a router picks a few for each token | [DeepSeek V3 (671B)](./007_2024-12-26_deepseek-v3/) | 101 |
+| 26&nbsp;Dec&nbsp;2024 | [Multi-token prediction](https://sebastianraschka.com/llm-architecture-gallery/mtp/) | Decoder | Extra heads learn to predict later tokens too; some inference engines use them to draft ahead | [DeepSeek V3 (671B)](./007_2024-12-26_deepseek-v3/) | 46 |
+| 11&nbsp;Mar&nbsp;2025 | [Sliding-window attention](https://sebastianraschka.com/llm-architecture-gallery/swa/) | Attention | Some layers look only at the most recent tokens | [Gemma 3 (27B)](./009_2025-03-11_gemma-3-27b/) | 48 |
+| 5&nbsp;Apr&nbsp;2025 | [No positional embedding](https://sebastianraschka.com/llm-architecture-gallery/nope/) | Attention | Some layers get no position signal beyond the causal mask | [Llama 4 Maverick (400B)](./012_2025-04-05_llama-4-maverick/) | 35 |
+| 9&nbsp;Sep&nbsp;2025 | [Gated attention](https://sebastianraschka.com/llm-architecture-gallery/gated-attention/) | Attention | A learned gate controls how much of the attention output is passed on | [Qwen3 Next (80B-A3B)](./028_2025-09-09_qwen3-next-80b-a3b/) | 39 |
+| 9&nbsp;Sep&nbsp;2025 | [Hybrid attention](https://sebastianraschka.com/llm-architecture-gallery/hybrid-attention/) | Attention | Most layers use a cheaper recurrent or linear mixer; a few keep standard attention | [Qwen3 Next (80B-A3B)](./028_2025-09-09_qwen3-next-80b-a3b/) | 37 |
+| 29&nbsp;Oct&nbsp;2025 | [Looped transformer](https://sebastianraschka.com/llm-architecture-gallery/looped-depth-sharing/) | Decoder | Runs the same layers more than once, for more depth without more weights | [Ouro-Thinking (2.6B)](./030_2025-10-29_ouro-thinking-2-6b/) | 6 |
+| 30&nbsp;Oct&nbsp;2025 | [Short convolution](https://sebastianraschka.com/llm-architecture-gallery/shortconv/) | Attention | Mixes each token with the few tokens just before it | [Kimi Linear (48B-A3B)](./031_2025-10-30_kimi-linear-48b-a3b/) | 18 |
+| 1&nbsp;Dec&nbsp;2025 | [DeepSeek Sparse Attention](https://sebastianraschka.com/llm-architecture-gallery/deepseek-sparse-attention/) | Attention | A small indexer picks which earlier tokens each token attends to | [DeepSeek V3.2 (671B)](./035_2025-12-01_deepseek-v3-2/) | 20 |
+| 11&nbsp;Mar&nbsp;2026 | [Latent MoE](https://sebastianraschka.com/llm-architecture-gallery/latent-moe/) | Feed-forward | Experts work on a narrower, compressed copy of each token vector | [Nemotron 3 Super (120B-A12B)](./052_2026-03-11_nemotron-3-super-120b-a12b/) | 13 |
+| 2&nbsp;Apr&nbsp;2026 | [Cross-layer KV sharing](https://sebastianraschka.com/llm-architecture-gallery/kv-sharing/) | Attention | Later layers reuse the keys and values of earlier layers | [Gemma 4 (E2B)](./058_2026-04-02_gemma-4-e2b/) | 5 |
+| 2&nbsp;Apr&nbsp;2026 | [Per-layer embeddings](https://sebastianraschka.com/llm-architecture-gallery/per-layer-embeddings/) | Embeddings | Gives layers their own small token vectors, looked up from a table | [Gemma 4 (E2B)](./058_2026-04-02_gemma-4-e2b/) | 4 |
+| 24&nbsp;Apr&nbsp;2026 | [Compressed attention (CSA/HCA)](https://sebastianraschka.com/llm-architecture-gallery/csa-hca/) | Attention | Pools groups of older tokens into fewer KV entries | [DeepSeek V4-Flash (284B)](./068_2026-04-24_deepseek-v4-flash/) | 4 |
+| 24&nbsp;Apr&nbsp;2026 | [Manifold-constrained hyper-connections](https://sebastianraschka.com/llm-architecture-gallery/mhc/) | Decoder | Several residual streams side by side, with constrained mixing between them | [DeepSeek V4-Flash (284B)](./068_2026-04-24_deepseek-v4-flash/) | 9 |
+| 28&nbsp;Apr&nbsp;2026 | [Layer-wise attention budgeting](https://sebastianraschka.com/llm-architecture-gallery/attention-budgeting/) | Attention | Spends more attention compute in some layers than in others | [Laguna XS.2 (33B)](./070_2026-04-28_laguna-xs-2/) | 3 |
+| 6&nbsp;May&nbsp;2026 | [Compressed convolutional attention](https://sebastianraschka.com/llm-architecture-gallery/compressed-convolutional-attention/) | Attention | Runs attention itself in a compressed space | [ZAYA1-8B (8.4B)](./072_2026-05-06_zaya1-8b/) | 1 |
+| 17&nbsp;Jun&nbsp;2026 | [IndexShare](https://sebastianraschka.com/llm-architecture-gallery/indexshare/) | Attention | Nearby layers reuse the tokens that a sparse-attention indexer picked | [GLM-5.2 (744B)](./084_2026-06-17_glm-5-2/) | 8 |
+| 21&nbsp;Jul&nbsp;2026 | [PolyNorm](https://sebastianraschka.com/llm-architecture-gallery/polynorm/) | Feed-forward | A trainable activation that replaces SiLU in the feed-forward layer | [Motif 3 Beta (314B)](./091_2026-07-21_motif-3-beta/) | 1 |
+| 27&nbsp;Jul&nbsp;2026 | [Attention residuals](https://sebastianraschka.com/llm-architecture-gallery/attention-residuals/) | Decoder | Each layer learns how much to take from every earlier layer | [Kimi K3 (2.8T)](./095_2026-07-27_kimi-k3/) | 6 |
+| 26&nbsp;Aug&nbsp;2026 | [Qwen Sparse Attention](https://sebastianraschka.com/llm-architecture-gallery/qwen-sparse-attention/) | Attention | Like DeepSeek Sparse Attention, but picks blocks of four tokens | [Qwen3.8-Flash-Next (125B-A6B)](./102_2026-08-26_qwen3-8-flash-next-125b-a6b/) | 2 |
+| 26&nbsp;Aug&nbsp;2026 | [Gated residuals](https://sebastianraschka.com/llm-architecture-gallery/gated-residuals/) | Decoder | Four residual streams, read and written through learned gates | [Qwen3.8-Flash-Next (125B-A6B)](./102_2026-08-26_qwen3-8-flash-next-125b-a6b/) | 3 |
+<!-- index-ideas:end -->
 
-Regenerate with `python3 scripts/build.py <output-dir>` after re-downloading the pages (see `scripts/`).
+## The index
+
+Oldest first. The summaries are Sebastian's. In the type column:
+
+- **Dense**: every token uses all of the model's weights
+- **Sparse** or **MoE**: every token uses only some of the experts
+- **Hybrid**: most layers replace attention with something cheaper, such as a recurrent or convolution layer
+
+<!-- index-table:start -->
+Jump to: [2019 to 2024](#2019-to-2024) (7) · [2025](#2025) (32) · [2026, Jan to Mar](#2026-jan-to-mar) (16) · [2026, Apr to Jun](#2026-apr-to-jun) (29) · [2026, Jul to Sep](#2026-jul-to-sep) (25) · [2026, Oct to Dec](#2026-oct-to-dec) (43)
+
+### 2019 to 2024
+
+| # | Released | Architecture | Type and size | Summary |
+|---|---|---|---|---|
+| 1 | 5&nbsp;Nov&nbsp;2019 | [GPT-2 XL (1.5B)](./001_2019-11-05_gpt-2-xl-1-5b/)<br>OpenAI | **Dense**<br>1.5B parameters | Late-2019 dense baseline included here as a reference point for how much decoder stacks have changed since GPT-2. |
+| 2 | 18&nbsp;Apr&nbsp;2024 | [Llama 3 (8B)](./002_2024-04-18_llama-3-8b/)<br>Meta | **Dense**<br>8B parameters | Reference dense Llama stack used to contrast OLMo 2's normalization and attention choices. |
+| 3 | 25&nbsp;Sep&nbsp;2024 | [Llama 3.2 (1B)](./003_2024-09-25_llama-3-2-1b/)<br>Meta | **Dense**<br>1B parameters | Small dense Llama baseline in the Qwen comparison, with fewer layers but more width. |
+| 4 | 25&nbsp;Sep&nbsp;2024 | [Llama 3.2 (3B)](./004_2024-09-25_llama-3-2-3b/)<br>Meta | **Dense**<br>3B parameters | Small Llama baseline used to show how closely Nanbeige follows the mainstream compact decoder recipe. |
+| 5 | 25&nbsp;Nov&nbsp;2024 | [OLMo 2 (7B)](./005_2024-11-25_olmo-2-7b/)<br>Ai2 | **Dense**<br>7B parameters | Transparent dense model that keeps classic MHA and pushes normalization changes for training stability. |
+| 6 | 12&nbsp;Dec&nbsp;2024 | [Phi-4 (14B)](./006_2024-12-12_phi-4/)<br>Microsoft | **Dense**<br>14B parameters | Microsoft's 14B dense Phi refresh stays close to Phi-3-medium but swaps its sliding-window attention for full-context GQA and a larger tokenizer. |
+| 7 | 26&nbsp;Dec&nbsp;2024 | [DeepSeek V3 (671B)](./007_2024-12-26_deepseek-v3/)<br>DeepSeek | **Sparse MoE**<br>671B total, 37B active (5.5% active) | DeepSeek's flagship template kicked off the recent wave of large open MoE models. |
+
+### 2025
+
+| # | Released | Architecture | Type and size | Summary |
+|---|---|---|---|---|
+| 8 | 20&nbsp;Jan&nbsp;2025 | [DeepSeek R1 (671B)](./008_2025-01-20_deepseek-r1/)<br>DeepSeek | **Sparse MoE**<br>671B total, 37B active (5.5% active) | Reasoning-tuned DeepSeek model built on the V3 architecture rather than a new base design. |
+| 9 | 11&nbsp;Mar&nbsp;2025 | [Gemma 3 (27B)](./009_2025-03-11_gemma-3-27b/)<br>Google | **Dense**<br>27B parameters | Gemma's flagship text stack leans on local attention more aggressively than Gemma 2. |
+| 10 | 17&nbsp;Mar&nbsp;2025 | [xLSTM (7B)](./010_2025-03-17_xlstm-7b/)<br>NXAI | **Recurrent**<br>7B parameters | Recurrent 7B language model that replaces self-attention with xLSTM blocks built around matrix memory. |
+| 11 | 18&nbsp;Mar&nbsp;2025 | [Mistral Small 3.1 (24B)](./011_2025-03-18_mistral-small-3-1-24b/)<br>Mistral AI | **Dense**<br>24B parameters | Fast dense 24B model that drops the sliding-window setup used in older Mistral releases. |
+| 12 | 5&nbsp;Apr&nbsp;2025 | [Llama 4 Maverick (400B)](./012_2025-04-05_llama-4-maverick/)<br>Meta | **Sparse MoE**<br>400B total, 17B active (4.3% active) | Meta's large MoE follows the DeepSeek V3 playbook but with a more conventional attention stack. |
+| 13 | 28&nbsp;Apr&nbsp;2025 | [Qwen3 (0.6B)](./013_2025-04-28_qwen3-0-6b/)<br>Alibaba Cloud | **Dense**<br>0.6B parameters | Tiny current-generation Qwen model that trades width for more depth and a low memory footprint. |
+| 14 | 28&nbsp;Apr&nbsp;2025 | [Qwen3 (235B-A22B)](./014_2025-04-28_qwen3-235b-a22b/)<br>Alibaba Cloud | **Sparse MoE**<br>235B total, 22B active (9.4% active) | Large sparse Qwen variant that stays very close to DeepSeek V3 while removing the shared expert. |
+| 15 | 28&nbsp;Apr&nbsp;2025 | [Qwen3 (30B-A3B)](./015_2025-04-28_qwen3-30b-a3b/)<br>Alibaba Cloud | **Sparse MoE**<br>30B total, 3B active (10% active) | Small sparse Qwen3 model that sits close to GPT-OSS in active size but uses a deeper stack. |
+| 16 | 28&nbsp;Apr&nbsp;2025 | [Qwen3 (32B)](./016_2025-04-28_qwen3-32b/)<br>Alibaba Cloud | **Dense**<br>32B parameters | Large dense Qwen3 model that serves as the clearest like-for-like comparison for OLMo 3 32B. |
+| 17 | 28&nbsp;Apr&nbsp;2025 | [Qwen3 (4B)](./017_2025-04-28_qwen3-4b/)<br>Alibaba Cloud | **Dense**<br>4B parameters | Mid-size dense Qwen3 model used here as a clean baseline against SmolLM3 and Tiny Aya. |
+| 18 | 28&nbsp;Apr&nbsp;2025 | [Qwen3 (8B)](./018_2025-04-28_qwen3-8b/)<br>Alibaba Cloud | **Dense**<br>8B parameters | Dense Qwen3 baseline used here to show how little OLMo 3 changed the overall decoder recipe. |
+| 19 | 19&nbsp;Jun&nbsp;2025 | [SmolLM3 (3B)](./019_2025-06-19_smollm3-3b/)<br>Hugging Face | **Dense**<br>3B parameters | Compact dense model that experiments with leaving out positional encodings in selected layers. |
+| 20 | 10&nbsp;Jul&nbsp;2025 | [Kimi K2 (1T)](./020_2025-07-10_kimi-k2/)<br>Moonshot AI | **Sparse MoE**<br>1T total, 32B active (3.2% active) | Trillion-parameter Moonshot model that essentially scales the DeepSeek V3 recipe upward. |
+| 21 | 28&nbsp;Jul&nbsp;2025 | [GLM-4.5 (355B)](./021_2025-07-28_glm-4-5-355b/)<br>Z.ai | **Sparse MoE**<br>355B total, 32B active (9% active) | Agent-oriented instruction/reasoning hybrid that borrows DeepSeek's dense-prefix MoE layout. |
+| 22 | 28&nbsp;Jul&nbsp;2025 | [GLM-4.5-Air (106B)](./022_2025-07-28_glm-4-5-air/)<br>Z.ai | **Sparse MoE**<br>106B total, 12B active (11.3% active) | Compact GLM-4.5 companion that keeps the same agent-oriented sparse MoE recipe at a smaller serving footprint. |
+| 23 | 31&nbsp;Jul&nbsp;2025 | [Qwen3 Coder Flash (30B-A3B)](./023_2025-07-31_qwen3-coder-flash-30b-a3b/)<br>Alibaba Cloud | **Sparse MoE**<br>30B total, 3.3B active (11% active) | Coding-tuned Qwen model that keeps a straightforward grouped-query MoE stack instead of the newer hybrid-attention variants. |
+| 24 | 4&nbsp;Aug&nbsp;2025 | [GPT-OSS (120B)](./024_2025-08-04_gpt-oss-120b/)<br>OpenAI | **Sparse MoE**<br>117B total, 5.1B active (4.4% active) | Larger gpt-oss variant keeps the same alternating-attention recipe as the 20B model. |
+| 25 | 4&nbsp;Aug&nbsp;2025 | [GPT-OSS (20B)](./025_2025-08-04_gpt-oss-20b/)<br>OpenAI | **Sparse MoE**<br>21B total, 3.6B active (17.1% active) | OpenAI's smaller open-weight MoE model favors width and alternating local/global attention. |
+| 26 | 14&nbsp;Aug&nbsp;2025 | [Gemma 3 (270M)](./026_2025-08-14_gemma-3-270m/)<br>Google | **Dense**<br>270M parameters | Tiny Gemma 3 variant that preserves the family's local-global attention recipe at a toy scale. |
+| 27 | 22&nbsp;Aug&nbsp;2025 | [Grok 2.5 (270B)](./027_2025-08-22_grok-2-5-270b/)<br>xAI | **Sparse MoE**<br>270B total, 115B active (42.6% active) | Grok 2.5 runs one shared feed-forward network and two of its eight routed experts for each token. Its estimated 115B active parameters include the input embedding and output matrices. |
+| 28 | 9&nbsp;Sep&nbsp;2025 | [Qwen3 Next (80B-A3B)](./028_2025-09-09_qwen3-next-80b-a3b/)<br>Alibaba Cloud | **Sparse hybrid**<br>80B total, 3B active (3.8% active) | Efficiency-focused Qwen refresh that swaps standard attention for a DeltaNet-attention hybrid. |
+| 29 | 23&nbsp;Oct&nbsp;2025 | [MiniMax M2 (230B)](./029_2025-10-23_minimax-m2-230b/)<br>MiniMax | **Sparse MoE**<br>230B total, 10B active (4.3% active) | MiniMax's flagship returns to full attention and looks like a leaner, sparser cousin of Qwen3. |
+| 30 | 29&nbsp;Oct&nbsp;2025 | [Ouro-Thinking (2.6B)](./030_2025-10-29_ouro-thinking-2-6b/)<br>ByteDance | **Dense**<br>2.6B parameters | ByteDance's dense LoopLM reuses one 48-layer MHA stack across four recurrent passes and trains an exit gate over the intermediate representations. |
+| 31 | 30&nbsp;Oct&nbsp;2025 | [Kimi Linear (48B-A3B)](./031_2025-10-30_kimi-linear-48b-a3b/)<br>Moonshot AI | **Sparse hybrid**<br>48B total, 3B active (6.3% active) | Linear-attention hybrid that keeps a transformer backbone but replaces most full-attention layers. |
+| 32 | 20&nbsp;Nov&nbsp;2025 | [OLMo 3 (32B)](./032_2025-11-20_olmo-3-32b/)<br>Ai2 | **Dense**<br>32B parameters | Scaled-up OLMo 3 keeps the same block design but moves to grouped-query attention. |
+| 33 | 20&nbsp;Nov&nbsp;2025 | [OLMo 3 (7B)](./033_2025-11-20_olmo-3-7b/)<br>Ai2 | **Dense**<br>7B parameters | New transparent Allen AI model that keeps OLMo's post-norm flavor while modernizing context handling. |
+| 34 | 26&nbsp;Nov&nbsp;2025 | [INTELLECT-3 (106B)](./034_2025-11-26_intellect-3/)<br>Prime Intellect | **Sparse MoE**<br>106B total, 12B active (11.3% active) | Large-scale RL post-training of GLM-4.5-Air that keeps the compact 106B sparse MoE backbone intact. |
+| 35 | 1&nbsp;Dec&nbsp;2025 | [DeepSeek V3.2 (671B)](./035_2025-12-01_deepseek-v3-2/)<br>DeepSeek | **Sparse MoE**<br>671B total, 37B active (5.5% active) | DeepSeek's successor keeps the V3 template but adds sparse attention to cut long-context costs. |
+| 36 | 2&nbsp;Dec&nbsp;2025 | [Mistral Large 3 (673B)](./036_2025-12-02_mistral-large-3/)<br>Mistral AI | **Sparse MoE**<br>673B total, 41B active (6.1% active) | Mistral's new flagship effectively adopts the DeepSeek architecture and retunes the expert sizes. |
+| 37 | 4&nbsp;Dec&nbsp;2025 | [Nemotron 3 Nano (30B-A3B)](./037_2025-12-04_nemotron-3-nano-30b-a3b/)<br>NVIDIA | **Hybrid MoE**<br>30B total, 3B active (10% active) | NVIDIA's Nano model is the most extreme transformer-state-space hybrid in the gallery. |
+| 38 | 16&nbsp;Dec&nbsp;2025 | [Xiaomi MiMo-V2-Flash (309B)](./038_2025-12-16_xiaomi-mimo-v2-flash-309b/)<br>Xiaomi | **Sparse MoE**<br>309B total, 15B active (4.9% active) | Large MoE model that pushes sliding-window attention harder than most contemporaries. |
+| 39 | 22&nbsp;Dec&nbsp;2025 | [GLM-4.7 (355B)](./039_2025-12-22_glm-4-7-355b/)<br>Z.ai | **Sparse MoE**<br>355B total, 32B active (9% active) | Immediate GLM predecessor that stays closer to the older GLM-4.5 style before the MLA shift. |
+
+### 2026, Jan to Mar
+
+| # | Released | Architecture | Type and size | Summary |
+|---|---|---|---|---|
+| 40 | 27&nbsp;Jan&nbsp;2026 | [Arcee AI Trinity Large (400B)](./040_2026-01-27_arcee-ai-trinity-large-400b/)<br>Arcee AI | **Sparse MoE**<br>400B total, 13B active (3.3% active) | Arcee's flagship blends several efficiency tricks into a DeepSeek-like coarse MoE design; the AA score shown here refers to the Trinity Large Thinking checkpoint. |
+| 41 | 27&nbsp;Jan&nbsp;2026 | [Kimi K2.5 (1T)](./041_2026-01-27_kimi-k2-5/)<br>Moonshot AI | **Sparse MoE**<br>1T total, 32B active (3.2% active) | Native-multimodal Moonshot flagship that keeps the K2/DeepSeek-style MoE layout and pushes native context to 256k. |
+| 42 | 28&nbsp;Jan&nbsp;2026 | [LongCat-Flash-Lite (68.5B-A3B)](./042_2026-01-28_longcat-flash-lite-68-5b-a3b/)<br>Meituan | **Sparse MoE**<br>68.5B total, ~3B active avg (4.4% active) | Meituan's LongCat-Next text backbone is a lightweight MoE that shifts a large share of parameters into N-gram embeddings while keeping sparse inference around 3B active parameters. |
+| 43 | 1&nbsp;Feb&nbsp;2026 | [Step 3.5 Flash (196B)](./043_2026-02-01_step-3-5-flash-196b/)<br>StepFun | **Sparse MoE**<br>196B total, 11B active (5.6% active) | Throughput-oriented MoE model that stays competitive with much larger DeepSeek-style systems. |
+| 44 | 10&nbsp;Feb&nbsp;2026 | [Nanbeige 4.1 (3B)](./044_2026-02-10_nanbeige-4-1-3b/)<br>BOSS Zhipin | **Dense**<br>3B parameters | Small on-device oriented model that stays close to Llama 3.2 while nudging the scaling choices. |
+| 45 | 11&nbsp;Feb&nbsp;2026 | [GLM-5 (744B)](./045_2026-02-11_glm-5-744b/)<br>Z.ai | **Sparse MoE**<br>744B total, 40B active (5.4% active) | Huge GLM refresh that adopts both MLA and DeepSeek Sparse Attention for flagship-scale inference. |
+| 46 | 12&nbsp;Feb&nbsp;2026 | [MiniMax-M2.5 (230B)](./046_2026-02-12_minimax-m2-5-230b/)<br>MiniMax | **Sparse MoE**<br>230B total, 10B active (4.3% active) | Popular 230B coder that opts for a classic architecture instead of the newer hybrid-attention ideas. |
+| 47 | 13&nbsp;Feb&nbsp;2026 | [Tiny Aya (3.35B)](./047_2026-02-13_tiny-aya-3-35b/)<br>Cohere | **Dense**<br>3.35B parameters | Compact multilingual model from Cohere with a rare parallel transformer block. |
+| 48 | 15&nbsp;Feb&nbsp;2026 | [Ling 2.5 (1T)](./048_2026-02-15_ling-2-5-1t/)<br>InclusionAI | **Sparse hybrid**<br>1T total, 63B active (6.3% active) | Trillion-parameter long-context model that swaps DeltaNet for Lightning Attention. |
+| 49 | 16&nbsp;Feb&nbsp;2026 | [Qwen3.5 (397B)](./049_2026-02-16_qwen3-5-397b/)<br>Alibaba Cloud | **Sparse hybrid**<br>397B total, 17B active (4.3% active) | Mainline Qwen refresh that brings the Next-style hybrid attention into the flagship series. |
+| 50 | 3&nbsp;Mar&nbsp;2026 | [Sarvam (105B)](./050_2026-03-03_sarvam-105b/)<br>Sarvam AI | **Sparse MoE**<br>105B total, 10.3B active (9.8% active) | Larger Sarvam variant keeps the sparse MoE layout but switches from GQA to MLA. |
+| 51 | 3&nbsp;Mar&nbsp;2026 | [Sarvam (30B)](./051_2026-03-03_sarvam-30b/)<br>Sarvam AI | **Sparse MoE**<br>30B total, 2.4B active (8% active) | Reasoning-oriented Indian-language sparse MoE that keeps GQA at the smaller size. |
+| 52 | 11&nbsp;Mar&nbsp;2026 | [Nemotron 3 Super (120B-A12B)](./052_2026-03-11_nemotron-3-super-120b-a12b/)<br>NVIDIA | **Hybrid MoE**<br>120B total, 12B active (10% active) | The Super variant scales up Nano and adds both latent experts and native speculative decoding support. |
+| 53 | 16&nbsp;Mar&nbsp;2026 | [Mistral Small 4 (119B)](./053_2026-03-16_mistral-small-4/)<br>Mistral AI | **Sparse MoE**<br>119B total, 6.63B active (5.6% active) | Multimodal Mistral Small refresh that jumps from the older dense 24B stack to an MLA-based sparse MoE design. |
+| 54 | 16&nbsp;Mar&nbsp;2026 | [Nemotron 3 Nano (4B)](./054_2026-03-16_nemotron-3-nano-4b/)<br>NVIDIA | **Dense hybrid**<br>4B parameters | Compact on-device hybrid that compresses Nemotron Nano 9B v2 into a mostly Mamba-2 stack with only four attention layers. |
+| 55 | 18&nbsp;Mar&nbsp;2026 | [MiniMax M2.7 (230B)](./055_2026-03-18_minimax-m2-7-230b/)<br>MiniMax | **Sparse MoE**<br>230B total, 10B active (4.3% active) | Agent-focused 230B follow-up built for self-evolution, agent harnesses, and productivity workflows. |
+
+### 2026, Apr to Jun
+
+| # | Released | Architecture | Type and size | Summary |
+|---|---|---|---|---|
+| 56 | 2&nbsp;Apr&nbsp;2026 | [Gemma 4 (26B-A4B)](./056_2026-04-02_gemma-4-26b-a4b/)<br>Google | **Sparse MoE**<br>25.2B total, 3.8B active (15.1% active) | Sparse Gemma 4 variant that keeps the local:global attention backbone while swapping dense FFNs for MoE layers. |
+| 57 | 2&nbsp;Apr&nbsp;2026 | [Gemma 4 (31B)](./057_2026-04-02_gemma-4-31b/)<br>Google | **Dense**<br>30.7B parameters | Dense Gemma 4 scales the family to a 256K-context multimodal checkpoint without changing the core local-global recipe much. |
+| 58 | 2&nbsp;Apr&nbsp;2026 | [Gemma 4 (E2B)](./058_2026-04-02_gemma-4-e2b/)<br>Google | **Dense**<br>5.1B parameters (2.3B effective) | Smallest Gemma 4 edge model keeps the family's hybrid attention stack and adds native audio on a phone-scale multimodal footprint. Uses per-layer embeddings, which add small layer-specific token vectors without scaling the full compute path, so its compute footprint is closer to 2.3B than a full 5.1B dense model. |
+| 59 | 2&nbsp;Apr&nbsp;2026 | [Gemma 4 (E4B)](./059_2026-04-02_gemma-4-e4b/)<br>Google | **Dense**<br>8B parameters (4.5B effective) | Larger Gemma 4 edge variant keeps the same multimodal hybrid recipe but doubles width and KV heads for a stronger 128K mobile checkpoint. Uses per-layer embeddings, which add small layer-specific token vectors without scaling the full compute path, so its compute footprint is closer to 4.5B than a full 8B dense model. |
+| 60 | 7&nbsp;Apr&nbsp;2026 | [GLM-5.1 (744B)](./060_2026-04-07_glm-5-1/)<br>Z.ai | **Sparse MoE**<br>744B total, 40B active (5.4% active) | Post-trained GLM refresh that keeps the GLM-5 backbone intact but targets stronger long-horizon agentic coding. |
+| 61 | 15&nbsp;Apr&nbsp;2026 | [Qwen3.6 (35B-A3B)](./061_2026-04-15_qwen3-6-35b-a3b/)<br>Alibaba Cloud | **Sparse hybrid**<br>35B total, 3B active (8.6% active) | Compact Qwen3.6 open-weight MoE that keeps the Qwen3.5 hybrid Gated DeltaNet/Gated Attention recipe while activating only about 3B parameters. |
+| 62 | 20&nbsp;Apr&nbsp;2026 | [Kimi K2.6 (1T)](./062_2026-04-20_kimi-k2-6/)<br>Moonshot AI | **Sparse MoE**<br>1T total, 32B active (3.2% active) | Native-multimodal K2.5 successor that keeps the same 1T sparse MoE backbone while targeting stronger long-horizon coding, design, and agent orchestration. |
+| 63 | 22&nbsp;Apr&nbsp;2026 | [Qwen3.6 (27B)](./063_2026-04-22_qwen3-6-27b/)<br>Alibaba Cloud | **Dense hybrid**<br>27B parameters | Dense Qwen3.6 model that keeps the Qwen3.5-style Gated DeltaNet/Gated Attention hybrid stack while replacing MoE blocks with dense FFNs. |
+| 64 | 22&nbsp;Apr&nbsp;2026 | [Xiaomi MiMo-V2.5 (310B)](./064_2026-04-22_xiaomi-mimo-v2-5-310b/)<br>Xiaomi | **Sparse omnimodal MoE**<br>310B total, 15B active (4.8% active) | Omnimodal sparse MoE model that extends the MiMo-V2-Flash backbone with vision and audio encoders. |
+| 65 | 22&nbsp;Apr&nbsp;2026 | [Xiaomi MiMo-V2.5-Pro (1.02T)](./065_2026-04-22_xiaomi-mimo-v2-5-pro-1-02t/)<br>Xiaomi | **Sparse MoE**<br>1.02T total, 42B active (4.1% active) | Trillion-parameter sparse MoE model for long-horizon agentic and software-engineering tasks. |
+| 66 | 23&nbsp;Apr&nbsp;2026 | [Ling 2.6 (1T)](./066_2026-04-23_ling-2-6-1t/)<br>InclusionAI | **Sparse hybrid**<br>1T total, 63B active (6.3% active) | Ling 2.5 successor that keeps the Lightning Attention and MLA hybrid stack while adding an MTP layer for multi-token prediction. |
+| 67 | 23&nbsp;Apr&nbsp;2026 | [Tencent Hy3-preview (295B-A21B)](./067_2026-04-23_tencent-hy3-preview-295b-a21b/)<br>Tencent | **Sparse MoE**<br>295B total, 21B active (7.1% active) | Tencent Hunyuan's 295B sparse MoE preview combines a dense first FFN layer, GQA with QK-Norm, and one extra MTP layer for faster generation. |
+| 68 | 24&nbsp;Apr&nbsp;2026 | [DeepSeek V4-Flash (284B)](./068_2026-04-24_deepseek-v4-flash/)<br>DeepSeek | **Sparse MoE**<br>284B total, 13B active (4.6% active) | DeepSeek's efficient V4 preview keeps the million-token architecture while reducing the MoE scale to 284B parameters and 13B active parameters. |
+| 69 | 24&nbsp;Apr&nbsp;2026 | [DeepSeek V4-Pro (1.6T)](./069_2026-04-24_deepseek-v4-pro/)<br>DeepSeek | **Sparse MoE**<br>1.6T total, 49B active (3.1% active) | DeepSeek's flagship V4 preview scales to 1.6T parameters and introduces compressed sparse attention plus manifold-constrained hyper-connections for million-token contexts. |
+| 70 | 28&nbsp;Apr&nbsp;2026 | [Laguna XS.2 (33B)](./070_2026-04-28_laguna-xs-2/)<br>Poolside | **Sparse MoE**<br>33B total, 3B active (9.1% active) | Poolside's open-weight agentic coding MoE uses mixed sliding-window/global attention and activates only 3B of 33B parameters per token. |
+| 71 | 29&nbsp;Apr&nbsp;2026 | [Granite 4.1 (30B)](./071_2026-04-29_granite-4-1-30b/)<br>IBM | **Dense**<br>30B parameters | IBM's dense 30B Granite 4.1 model keeps a straightforward long-context GQA transformer stack and improves tool calling, instruction following, and chat behavior through post-training. |
+| 72 | 6&nbsp;May&nbsp;2026 | [ZAYA1-8B (8.4B)](./072_2026-05-06_zaya1-8b/)<br>Zyphra | **Sparse MoE**<br>8.4B total, 760M active/token (9% active) | Zyphra's compact reasoning MoE pairs CCA/GQA attention updates with top-1 routed expert FFN updates to keep fewer than 1B parameters active per token. |
+| 73 | 20&nbsp;May&nbsp;2026 | [Command A+ (218B-A25B)](./073_2026-05-20_command-a-218b-a25b/)<br>Cohere | **Sparse MoE**<br>218B total, 25B active/token (11.5% active) | Cohere's open sparse MoE model scales the Command A parallel transformer block to 218B total parameters while keeping 25B active per token. |
+| 74 | 28&nbsp;May&nbsp;2026 | [LFM2.5 (1.2B)](./074_2026-05-28_lfm2-5-1-2b/)<br>Liquid AI | **Dense hybrid**<br>1.2B parameters | Liquid AI's 1.2B LFM2.5 model keeps the 16-layer hybrid LIV convolution and GQA stack at a wider hidden size. |
+| 75 | 28&nbsp;May&nbsp;2026 | [LFM2.5 (350M)](./075_2026-05-28_lfm2-5-350m/)<br>Liquid AI | **Dense hybrid**<br>350M parameters | Liquid AI's compact LFM2.5 model combines double-gated LIV convolution blocks with periodic GQA layers. |
+| 76 | 28&nbsp;May&nbsp;2026 | [LFM2.5 (8B-A1B)](./076_2026-05-28_lfm2-5-8b-a1b/)<br>Liquid AI | **Sparse hybrid**<br>8.3B total, 1.5B active (18.1% active) | Liquid AI's sparse LFM2.5 model combines LIV convolution, GQA, and MoE routing with 4 of 32 experts active per token. |
+| 77 | 1&nbsp;Jun&nbsp;2026 | [JetBrains Mellum2 Thinking (12B-A2.5B)](./077_2026-06-01_jetbrains-mellum2-thinking-12b-a2-5b/)<br>JetBrains | **Sparse MoE**<br>12B total, 2.5B active (20.8% active) | JetBrains' Mellum2 Thinking is a compact reasoning-tuned sparse MoE for code and agentic workflows. |
+| 78 | 3&nbsp;Jun&nbsp;2026 | [Gemma 4 (12B)](./078_2026-06-03_gemma-4-12b/)<br>Google | **Dense**<br>12B parameters | Dense Gemma 4 12B Unified uses an encoder-free multimodal input path, while its text decoder keeps the 31B-style local-global attention recipe. |
+| 79 | 4&nbsp;Jun&nbsp;2026 | [Nemotron 3 Ultra (550B-A55B)](./079_2026-06-04_nemotron-3-ultra-550b-a55b/)<br>NVIDIA | **Hybrid MoE**<br>550B total, 55B active (10% active) | NVIDIA's Ultra model scales the Nemotron 3 hybrid stack to 550B total parameters while keeping 55B active per token. |
+| 80 | 5&nbsp;Jun&nbsp;2026 | [North Mini Code (30B-A3B)](./080_2026-06-05_north-mini-code-30b-a3b/)<br>Cohere | **Sparse MoE**<br>30B total, 3B active (10% active) | Cohere's compact agentic coding MoE adapts the parallel Cohere2-MoE block to a 30B total, 3B active model. |
+| 81 | 12&nbsp;Jun&nbsp;2026 | [Kimi K2.7 Code (1T)](./081_2026-06-12_kimi-k2-7-code/)<br>Moonshot AI | **Sparse MoE**<br>1T total, 32B active (3.2% active) | Coding-focused K2.6 successor that keeps the same 1T sparse MoE text backbone and emphasizes long-horizon software engineering agents. |
+| 82 | 13&nbsp;Jun&nbsp;2026 | [MiniMax M3 (428B)](./082_2026-06-13_minimax-m3-428b/)<br>MiniMax | **Sparse MoE**<br>428B total, 23B active (5.4% active) | Native multimodal MiniMax model that adds sparse attention to an M2-style MoE backbone for 1M-token context. |
+| 83 | 15&nbsp;Jun&nbsp;2026 | [VibeThinker-3B (3B)](./083_2026-06-15_vibethinker-3b/)<br>Weibo | **Dense**<br>3B parameters | Qwen2.5-Coder-based dense reasoner whose gains mainly come from verifier-driven post-training rather than a new block design. |
+| 84 | 17&nbsp;Jun&nbsp;2026 | [GLM-5.2 (744B)](./084_2026-06-17_glm-5-2/)<br>Z.ai | **Sparse MoE**<br>744B total, 40B active (5.4% active) | Long-context GLM refresh that keeps the 744B sparse MoE backbone and adds IndexShare for 1M-token DSA inference. |
+
+### 2026, Jul to Sep
+
+| # | Released | Architecture | Type and size | Summary |
+|---|---|---|---|---|
+| 85 | 2&nbsp;Jul&nbsp;2026 | [Laguna XS 2.1 (33B)](./085_2026-07-02_laguna-xs-2-1/)<br>Poolside | **Sparse MoE**<br>33B total, 3B active (9.1% active) | Poolside's 33B Laguna refresh extends the sparse MoE architecture to 262k context while keeping about 3B parameters active per token. |
+| 86 | 10&nbsp;Jul&nbsp;2026 | [Soofi S (30B-A3B)](./086_2026-07-10_soofi-s-30b-a3b/)<br>SOOFI Consortium | **Hybrid MoE**<br>31.6B total, 3.2B active (10.1% active) | German-English base model that retrains the Nemotron 3 Nano architecture on 26.68T tokens with a fully documented data mixture. |
+| 87 | 15&nbsp;Jul&nbsp;2026 | [Inkling (975B)](./087_2026-07-15_inkling/)<br>Thinking Machines Lab | **Sparse MoE**<br>975B total, 41B active (4.2% active) | Thinking Machines Lab's native multimodal model combines a 66-layer sparse MoE decoder with a 5:1 mix of local and global GQA. |
+| 88 | 20&nbsp;Jul&nbsp;2026 | [BTL-3 (27B)](./088_2026-07-20_btl-3-27b/)<br>Bad Theory Labs | **Dense hybrid**<br>27B base + 934 MB LoRA adapter | Agent-oriented Qwen3.6-27B derivative that adds a rank-32 LoRA adapter for coding, structured tool use, and long multi-turn execution. |
+| 89 | 21&nbsp;Jul&nbsp;2026 | [Antares (1B)](./089_2026-07-21_antares-1b/)<br>Cisco | **Dense**<br>1B parameters | Cisco Foundation AI's compact terminal agent uses a dense Granite 4.0 backbone and is post-trained with SFT and GRPO for vulnerability localization. |
+| 90 | 21&nbsp;Jul&nbsp;2026 | [Laguna S 2.1 (118B)](./090_2026-07-21_laguna-s-2-1/)<br>Poolside | **Sparse MoE**<br>118B total, 8B active (6.8% active) | Poolside's 118B sparse MoE scales the Laguna XS recipe to 48 layers and 1M context while activating about 8B parameters per token. |
+| 91 | 21&nbsp;Jul&nbsp;2026 | [Motif 3 Beta (314B)](./091_2026-07-21_motif-3-beta/)<br>Motif Technologies | **Sparse MoE**<br>314B total, 13B active (4.1% active) | Large sparse MoE that combines Grouped Differential Latent Attention, per-expert PolyNorm, and modified mHC in a 53-layer decoder. |
+| 92 | 21&nbsp;Jul&nbsp;2026 | [Nanbeige 4.2 (3B)](./092_2026-07-21_nanbeige-4-2-3b/)<br>BOSS Zhipin | **Dense**<br>4B total, 3B non-embedding | Compact agentic model that runs the same 22-layer dense transformer stack twice, resulting in 44 transformer blocks (layers) without duplicating the layer weights. |
+| 93 | 22&nbsp;Jul&nbsp;2026 | [Solar Open 2 (250B)](./093_2026-07-22_solar-open-2/)<br>Upstage | **Sparse hybrid**<br>250B total, 15B active (6% active) | Upstage's sparse hybrid alternates one gated GQA layer with three Kimi Delta Attention layers and reaches a 1M-token context without positional embeddings. |
+| 94 | 24&nbsp;Jul&nbsp;2026 | [Instella-MoE (16B-A3B)](./094_2026-07-24_instella-moe-16b-a3b/)<br>AMD | **Sparse MoE**<br>16B total, 2.8B active (17.5% active) | Instella-MoE adds a sigmoid output gate to DeepSeek-style multi-head latent attention. After one dense layer, each of its 26 MoE layers uses two shared experts and six of 64 routed experts per token. |
+| 95 | 27&nbsp;Jul&nbsp;2026 | [Kimi K3 (2.8T)](./095_2026-07-27_kimi-k3/)<br>Moonshot AI | **Sparse hybrid**<br>2.8T total, 104B active (3.7% active) | 2.8T sparse hybrid that combines a 3:1 KDA and Gated MLA stack with Block Attention Residuals and Stable LatentMoE. It is also native multimodal, but the figure focuses on the text portion. |
+| 96 | 4&nbsp;Aug&nbsp;2026 | [Ling 3.0 Flash (124B)](./096_2026-08-04_ling-3-0-flash/)<br>InclusionAI | **Sparse hybrid**<br>124B total, 5.1B active (4.1% active) | Hybrid MoE that alternates five Kimi Delta Attention layers with one gated MLA layer. |
+| 97 | 10&nbsp;Aug&nbsp;2026 | [Muse Glimmer (30B)](./097_2026-08-10_muse-glimmer-30b/)<br>Meta | **Dense**<br>29.6B parameters (including perception encoder) | Meta's dense 29.6B multimodal model combines a 52-layer sandwich-norm decoder with gated GQA and a separate perception encoder; the figure focuses on the text backbone. |
+| 98 | 11&nbsp;Aug&nbsp;2026 | [Nemotron 3.5 Lightning (30B-A3B)](./098_2026-08-11_nemotron-3-5-lightning-30b-a3b/)<br>NVIDIA | **Hybrid MoE**<br>30B total, 3B active (10% active) | NVIDIA's 30B hybrid model keeps 3B parameters active and extends the Nemotron 3 Nano backbone with a 1M-token context window and multi-token prediction. |
+| 99 | 14&nbsp;Aug&nbsp;2026 | [Qwen3.8 (27B)](./099_2026-08-14_qwen3-8-27b/)<br>Alibaba Cloud | **Dense hybrid**<br>27B parameters | Dense 27B native vision-language model with a 64-layer Gated DeltaNet and Gated Attention language backbone; the figure omits the vision encoder and MTP head. |
+| 100 | 23&nbsp;Aug&nbsp;2026 | [Ornith 1.5 (35B-A3B)](./100_2026-08-23_ornith-1-5-35b-a3b/)<br>Ornith | **Sparse hybrid**<br>35B total, 3B active (8.6% active) | Uses the same sparse-hybrid decoder geometry as Qwen3.6 35B-A3B, paired with Ornith's self-improvement training recipe. |
+| 101 | 26&nbsp;Aug&nbsp;2026 | [GLM-5.3-Flash (320B)](./101_2026-08-26_glm-5-3-flash/)<br>Z.ai | **Sparse hybrid**<br>320B total, 18B active (5.6% active) | Natively multimodal GLM refresh, previously previewed as Ox Alpha, that replaces most MLA/DSA layers with Kimi Delta Attention and adds four-stream mHC. |
+| 102 | 26&nbsp;Aug&nbsp;2026 | [Qwen3.8-Flash-Next (125B-A6B)](./102_2026-08-26_qwen3-8-flash-next-125b-a6b/)<br>Alibaba Cloud | **Sparse hybrid**<br>125B core, 6B active (4.8% active); plus 51B n-gram embeddings and 4B MTP | Experimental vision-language MoE whose text backbone combines Gated DeltaNet, micro-block QSA, four-branch gated residuals, and n-gram embeddings; the figure omits the vision encoder and MTP head. |
+| 103 | 28&nbsp;Aug&nbsp;2026 | [Tencent Hy4-preview (770B-A49B)](./103_2026-08-28_tencent-hy4-preview-770b-a49b/)<br>Tencent | **Sparse MoE**<br>770B backbone, 49B active (6.4% active); plus 10B MTP | Tencent's 770B sparse MoE combines gated DeepSeek Sparse Attention, cross-layer index reuse, and four-stream identity Hyper-Connections. |
+| 104 | 20&nbsp;Sep&nbsp;2026 | [Step-5 Preview (600B)](./104_2026-09-20_step-5-preview-600b/)<br>StepFun | **Sparse MoE**<br>600B total, 27B active (4.5% active) | StepFun's 92-layer MoE pairs 512-token sliding-window attention with sparse GQA for a 1M-token context window; the figure shows the text decoder. |
+| 105 | 21&nbsp;Sep&nbsp;2026 | [AliceAI-Foundation (80B-A3B-Base)](./105_2026-09-21_aliceai-foundation-80b-a3b-base/)<br>Yandex | **Sparse hybrid**<br>80B total, 3B active (3.8% active) | Yandex's AliceAI base model repeats a group of three Kimi Delta Attention layers and one gated grouped-query attention layer 12 times. All 48 layers use a mixture of experts. |
+| 106 | 21&nbsp;Sep&nbsp;2026 | [Xiaomi MiMo-V2.6-Flash-RL (309B)](./106_2026-09-21_xiaomi-mimo-v2-6-flash-rl-309b/)<br>Xiaomi | **Sparse omnimodal MoE**<br>309B total, 15B active (4.9% active) | Omnimodal sparse MoE model with the MiMo-V2.5 text backbone and mixed-domain reinforcement learning. The release includes three native MTP layers and a separate five-layer DFlash drafter. |
+| 107 | 21&nbsp;Sep&nbsp;2026 | [Xiaomi MiMo-V2.6-Pro-RL (1.02T)](./107_2026-09-21_xiaomi-mimo-v2-6-pro-rl-1-02t/)<br>Xiaomi | **Sparse omnimodal MoE**<br>1.02T total, 42B active (4.1% active) | Omnimodal sparse MoE model with the MiMo-V2.5-Pro text backbone and mixed-domain reinforcement learning. The release includes three native MTP layers and a separate five-layer DFlash drafter. |
+| 108 | 23&nbsp;Sep&nbsp;2026 | [Ember-1 (2.8T)](./108_2026-09-23_ember-1/)<br>Fireworks AI | **Sparse hybrid**<br>2.8T total, 104B active (3.7% active) | Fireworks' Kimi K3 derivative, post-trained for shorter reasoning traces. Architecture details follow the published Kimi K3 base model; the diagram focuses on its text backbone. |
+| 109 | 27&nbsp;Sep&nbsp;2026 | [Naive-N0.5-Flash (309B)](./109_2026-09-27_naive-n0-5-flash-309b/)<br>NaiveAI | **Sparse MoE**<br>309B total, 15.5B active (5.0% active) | MiMo-V2.5-derived sparse MoE that replaces its global attention layers with GQA-based DeepSeek Sparse Attention for a native 1M-token context. |
+
+### 2026, Oct to Dec
+
+| # | Released | Architecture | Type and size | Summary |
+|---|---|---|---|---|
+| 110 | 3&nbsp;Oct&nbsp;2026 | [Kolibri-1 (78B)](./110_2026-10-03_kolibri-1-78b/)<br>Aleph Alpha | **Sparse MoE**<br>78B total, 3.46B active (4.4% active) | Aleph Alpha's German-English reasoning model uses 50 MoE blocks with a 4:1 mix of sliding-window and global GQA. |
+| 111 | 13&nbsp;Oct&nbsp;2026 | [Ling 3.1 Flash (560B)](./111_2026-10-13_ling-3-1-flash/)<br>InclusionAI | **Sparse hybrid**<br>560B total, 25B active (4.5% active) | Hybrid MoE that extends Ling 3.0 Flash to 72 layers, with seven Kimi Delta Attention layers for every gated MLA layer. |
+| 112 | 15&nbsp;Oct&nbsp;2026 | [Muse Spark Open (816B-A42B)](./112_2026-10-15_muse-spark-open-816b-a42b/)<br>Meta | **Sparse MoE**<br>816B total, 42B active (5.1% active) | Meta's multimodal MoE model combines 62 latent-expert blocks with gated GQA, local-only RoPE, global NoPE, and learned residual gates; the figure focuses on the text decoder. |
+| 113 | 15&nbsp;Oct&nbsp;2026 | [Nemotron 3.5 Super VL (120B-A12B)](./113_2026-10-15_nemotron-3-5-super-vl-120b-a12b/)<br>NVIDIA | **Hybrid MoE**<br>120B total, 12B active (10% active) | NVIDIA's vision-language model extends the Nemotron 3 Super backbone with C-RADIO vision encoding and shared-weight multi-token prediction. The figure shows the language backbone, with the vision encoder and MTP omitted. |
+| 114 | 16&nbsp;Oct&nbsp;2026 | [Dory1.0 (4B)](./114_2026-10-16_dory1-0-4b/)<br>NVIDIA | **Dense**<br>4B parameters | NVIDIA's dense looped transformer applies a shared 20-block core twice between 8-block input and output stacks, using normalized GPT (nGPT) residual updates. |
+| 115 | 16&nbsp;Oct&nbsp;2026 | [Reflection Beam (501B)](./115_2026-10-16_reflection-beam-501b/)<br>Reflection | **Sparse MoE**<br>501.3B total, 23.4B active (4.7% active) | Text-only MoE decoder with three dense FFN layers followed by 49 expert layers. Each MoE layer activates 8 of 256 experts without a shared expert. |
+| 116 | 17&nbsp;Oct&nbsp;2026 | [DeepSeek-V4.1-Flash-1017 (552B)](./116_2026-10-17_deepseek-v4-1-flash-1017/)<br>DeepSeek | **Sparse MoE (causal encoder-decoder)**<br>552B backbone + 196B Engram; 8B active prefill, 16B active decode (2.9% of backbone) | The October 17 checkpoint uses a 20-layer causal encoder and a 20-layer decoder with CSA2 cache sharing and Engram memory. The figure shows the text backbone. |
+| 117 | 18&nbsp;Oct&nbsp;2026 | [Recursive Flint (40B-A2.5B)](./117_2026-10-18_recursive-flint-40b-a2-5b/)<br>Recursive | **Sparse MoE**<br>39.8B total, 2.5B active (6.3% active) | Recursive's coding model uses two dense FFN layers followed by 47 MoE layers. The active-parameter count includes the output head. |
+| 118 | 19&nbsp;Oct&nbsp;2026 | [MiniMax M3.1-Flash (428B)](./118_2026-10-19_minimax-m3-1-flash-428b/)<br>MiniMax | **Sparse MoE**<br>428B total, 23B active (5.4% active) | MiniMax M3 successor with sparse attention in all 60 decoder layers, quantization-aware training, and a DSpark draft head for speculative decoding. |
+| 119 | 20&nbsp;Oct&nbsp;2026 | [Domyn Edge (3.93B)](./119_2026-10-20_domyn-edge-3-93b/)<br>Domyn | **Dense**<br>3.93B parameters | Domyn Edge uses wider heads in its global attention layers. Domyn trained it on sequences up to 1,048,576 tokens and recommends 262,144 for inference. |
+| 120 | 24&nbsp;Oct&nbsp;2026 | [Nanbeige 4.3 (33B)](./120_2026-10-24_nanbeige-4-3-33b/)<br>BOSS Zhipin | **Dense**<br>33B parameters | Dense model for coding and tool-use agents, with a 52-layer Llama-style decoder and a 524,288-token context. |
+| 121 | 27&nbsp;Oct&nbsp;2026 | [LFM3 (1.7B)](./121_2026-10-27_lfm3-1-7b/)<br>Liquid AI | **Dense hybrid**<br>1.73B parameters | Liquid AI's 1.73B dense hybrid combines short convolutions with sliding-window and global GQA in a 24-layer stack. |
+| 122 | 29&nbsp;Oct&nbsp;2026 | [Mistral Large 4 (1T)](./122_2026-10-29_mistral-large-4/)<br>Mistral AI | **Sparse MoE**<br>1T total, 52B active (5.2% active) | Mistral's trillion-parameter multimodal MoE combines MLA with sparse token selection and cross-layer KV sharing. |
+| 123 | 2&nbsp;Nov&nbsp;2026 | [LongCat-2.5 (1.6T-A48B)](./123_2026-11-02_longcat-2-5-1-6t-a48b/)<br>Meituan | **Sparse MoE**<br>1.6T total, ~48B active (3% active) | Meituan's native multimodal MoE combines Shortcut MoE, n-gram embeddings, and LongCat Sparse Attention. The figure shows the language backbone, with the vision encoder and MTP module omitted. |
+| 124 | 4&nbsp;Nov&nbsp;2026 | [Kimi K3.1 Pro (2.8T)](./124_2026-11-04_kimi-k3-1-pro/)<br>Moonshot AI | **Sparse hybrid**<br>2.8T total, 104B active (3.7% active) | Post-trained from Kimi K3, with its 24 Gated MLA layers converted to Gated DeepSeek Sparse Attention. The figure shows the text backbone of this native multimodal model. |
+| 125 | 5&nbsp;Nov&nbsp;2026 | [ERNIE 5.5 Flash Base (280B)](./125_2026-11-05_ernie-5-5-flash-base/)<br>Baidu | **Sparse MoE**<br>280B total, 14B active (5.0% active) | Text-only base model with 37 heavily compressed attention layers and 6 MLA/DSA layers. Pretrained with up to 128K tokens of context; fine-tuning and inference support 1M tokens. |
+| 126 | 6&nbsp;Nov&nbsp;2026 | [Nous Research Arete (27B)](./126_2026-11-06_nous-research-arete-27b/)<br>Nous Research | **Dense hybrid**<br>27B parameters | Nous Research's supervised fine-tune of Qwen3.8-27B. The vision encoder was retained and frozen during text-only fine-tuning; the figure shows the language backbone. |
+| 127 | 12&nbsp;Nov&nbsp;2026 | [Inkling 2 Small (594B)](./127_2026-11-12_inkling-2-small/)<br>Thinking Machines Lab | **Sparse MoE**<br>594B total, 17B active (2.9% active) | Multimodal sparse MoE with a 48-layer decoder, 8-of-384 expert routing, and block attention residuals. |
+| 128 | 16&nbsp;Nov&nbsp;2026 | [Datology XL (30B-A3B)](./128_2026-11-16_datology-xl-30b-a3b/)<br>DatologyAI | **Sparse MoE**<br>30.4B total, 3.26B active (10.7% active) | Qwen3-style research model, included for its excellent technical report on data curation, optimization, and controlled training experiments. |
+| 129 | 16&nbsp;Nov&nbsp;2026 | [Tencent Hy4-flash (220B-A12B)](./129_2026-11-16_tencent-hy4-flash-220b-a12b/)<br>Tencent | **Sparse MoE**<br>220B total (155.5B backbone, 63.5B Engram, plus vision encoder and drafter), 11.3B active per text token (5.1% of total, 7.3% of backbone) | Hy4-flash combines a 155.5B backbone with 63.5B parameters in Engram tables. Four layers look up learned vectors for pairs and triples of consecutive tokens. |
+| 130 | 17&nbsp;Nov&nbsp;2026 | [Marin Mochi (535B-A23B)](./130_2026-11-17_marin-mochi-535b-a23b/)<br>Open Athena | **Sparse MoE**<br>535.48B total, 22.76B active non-embedding (4.3% active) | Marin's base model combines latent MoE with gated grouped-query attention. Every fourth layer attends to the full context. The other layers use a 2,048-token window. |
+| 131 | 19&nbsp;Nov&nbsp;2026 | [Olala v1.0 Mini (7A1B)](./131_2026-11-19_olala-v1-0-mini-7a1b/)<br>OVHai LLM (OVHcloud) | **Hybrid MoE**<br>6.8B total, ~1B active (~14.7% active) | Olala v1.0 Mini 7A1B pairs 29 Mamba-3 layers with 7 differential tensor-product attention layers. Each of its 36 layers uses a latent MoE and GeoNorm residual connections. |
+| 132 | 20&nbsp;Nov&nbsp;2026 | [Inkling 2 Mini (26.4B)](./132_2026-11-20_inkling-2-mini/)<br>Thinking Machines Lab | **Sparse MoE**<br>26.4B total, 3.4B unique active (12.9% active), 5.4B weight activations per token | Inkling 2 Mini runs its middle 12 layers three times with shared weights. The first and last six layers each run once, giving 48 layer applications per token from 24 distinct layers. |
+| 133 | 20&nbsp;Nov&nbsp;2026 | [Tencent Hy4 (770B-A49B)](./133_2026-11-20_tencent-hy4-770b-a49b/)<br>Tencent | **Sparse MoE**<br>770B backbone, 49B active (6.4% active), plus a 3.3B DFly2 drafter | Tencent Hy4 770B-A49B combines gated DeepSeek Sparse Attention with four-stream identity Hyper-Connections (iHC). After one dense layer, each of the next 77 layers activates 8 of 256 routed experts and one shared expert per token. |
+| 134 | 26&nbsp;Nov&nbsp;2026 | [GigaChat 4 (708B-A41B)](./134_2026-11-26_gigachat-4-708b-a41b/)<br>Sber | **Sparse hybrid**<br>708B total, 41B active (5.8% active) | GigaChat 4 uses Gated DeltaNet in three of every four decoder layers. The fourth uses gated multi-head latent attention with a sparse indexer that selects up to 2,048 earlier tokens per query. |
+| 135 | 30&nbsp;Nov&nbsp;2026 | [Olmicro (2.7B)](./135_2026-11-30_olmicro-2-7b/)<br>Ai2 | **Dense hybrid**<br>2.69B parameters (2.53B non-embedding) | Ai2's Olmicro base model repeats a block of four Gated DeltaNet layers followed by one full-attention layer. Each of its 30 layers has a dense SwiGLU feed-forward network. |
+| 136 | 1&nbsp;Dec&nbsp;2026 | [Amazon Ergo (1.1T-A55B)](./136_2026-12-01_amazon-ergo-1-1t-a55b/)<br>Amazon | **Sparse MoE**<br>1.1T total, 55B active (5.0% active) | Amazon Ergo pairs three 512-token sliding-window attention layers with one global layer. The first of its 64 decoder blocks uses a dense feed-forward network. Each of the other 63 activates eight routed experts and one shared expert per token. |
+| 137 | 1&nbsp;Dec&nbsp;2026 | [DR-Tulu2 (4B)](./137_2026-12-01_dr-tulu2-4b/)<br>Ai2 | **Dense hybrid**<br>4.54B total (including the vision encoder) | Ai2 trained Qwen3.5-4B to search and read sources over multiple turns. The diagram shows its 32-layer language decoder, which uses a dense SwiGLU feed-forward network with an intermediate width of 9,216 in every layer. |
+| 138 | 1&nbsp;Dec&nbsp;2026 | [InfiX-V1 (209B-A14B)](./138_2026-12-01_infix-v1-209b-a14b/)<br>InfiX | **Sparse MoE**<br>209B total, 14B active (6.7% active) | InfiX-V1 has 42 decoder blocks. The first uses a dense feed-forward network. In each of the remaining 41, a token passes through one shared expert and 13 of 288 routed experts. |
+| 139 | 2&nbsp;Dec&nbsp;2026 | [OpenEuroLLM Prelude (9B)](./139_2026-12-02_openeurollm-prelude-9b/)<br>OpenEuroLLM | **Dense**<br>9.095B total | Prelude is OpenEuroLLM’s first official base model. Its 36-layer dense decoder follows the Qwen3 architecture with grouped-query attention, QK-Norm, and SwiGLU. |
+| 140 | 3&nbsp;Dec&nbsp;2026 | [MiniMax M4 (2.74T-A66B)](./140_2026-12-03_minimax-m4-2-74t-a66b/)<br>MiniMax | **Sparse MoE**<br>2.74T total, 66B active (2.4% active) | MiniMax M4 uses MiniMax Sparse Attention 2 in all 68 layers and activates 66B of its 2.74T parameters per token. The diagram shows the text decoder. |
+| 141 | 3&nbsp;Dec&nbsp;2026 | [Qwen4 (35B-A3B)](./141_2026-12-03_qwen4-35b-a3b/)<br>Alibaba Cloud | **Sparse hybrid**<br>35B core, 3B active (8.6% active), plus 20B n-gram embeddings and 2B MTP | Qwen4 is a vision-language MoE. Its text decoder repeats three Gated DeltaNet layers followed by one Qwen Sparse Attention layer ten times. Each layer uses 8 of 256 routed experts and one shared expert per token. |
+| 142 | 14&nbsp;Dec&nbsp;2026 | [DeepSeek-V4.1-Flash-1214 (552B)](./142_2026-12-14_deepseek-v4-1-flash-1214/)<br>DeepSeek | **Sparse MoE (causal encoder-decoder)**<br>552B backbone + 196B Engram; 8B active prefill, 16B active decode (2.9% of backbone) | The December 14 checkpoint uses a 20-layer causal encoder and a 20-layer decoder with CSA2 cache sharing and Engram memory. The figure shows the text backbone. |
+| 143 | 17&nbsp;Dec&nbsp;2026 | [Mistral 5 Flash Preview (422B-A24B)](./143_2026-12-17_mistral-5-flash-preview-422b-a24b/)<br>Mistral AI | **Hybrid MoE**<br>422.1B total, 24.1B active (5.7% active) | Mistral 5 Flash is a vision-language model. Its text decoder combines 40 Gated DeltaProduct layers with 12 sparse multi-query attention layers. |
+| 144 | 17&nbsp;Dec&nbsp;2026 | [Mistral 5 Nano Preview (95B-A7B)](./144_2026-12-17_mistral-5-nano-preview-95b-a7b/)<br>Mistral AI | **Hybrid MoE**<br>95.2B total, 6.7B active (7.0% active) | Mistral 5 Nano is a vision-language model. Its text decoder combines 32 Gated DeltaProduct layers with 8 sparse multi-query attention layers. |
+| 145 | 18&nbsp;Dec&nbsp;2026 | [INTELLECT-4 (284B)](./145_2026-12-18_intellect-4/)<br>Prime Intellect | **Sparse MoE**<br>284B total, 13B active (4.6% active) | Prime Intellect post-trained DeepSeek-V4-Flash-Base as a recursive language model (RLM). In Prime Agent, it can write Python to call tools and delegate subtasks to other agents. |
+| 146 | 18&nbsp;Dec&nbsp;2026 | [Muse Glimmer 1.5 (30B)](./146_2026-12-18_muse-glimmer-1-5-30b/)<br>Meta | **Dense**<br>29.6B parameters (including perception encoder) | Meta kept the 52-layer text decoder architecture from Muse Glimmer 1.0 and increased the context window from 131,072 to 1,048,576 tokens. The new vision encoder also accepts video. |
+| 147 | 18&nbsp;Dec&nbsp;2026 | [Nemotron Cascade 3 (30B-A3B)](./147_2026-12-18_nemotron-cascade-3-30b-a3b/)<br>NVIDIA | **Hybrid MoE**<br>30B total, 3B active (10% active) | NVIDIA post-trained Nemotron 3 Nano Base for agentic coding. Cascade 3 keeps the same 52 layers. Only 6 use attention, each with 32 query heads and 2 KV heads. |
+| 148 | 22&nbsp;Dec&nbsp;2026 | [Dory2.0 (4B)](./148_2026-12-22_dory2-0-4b/)<br>NVIDIA | **Dense hybrid**<br>4B parameters | Dory2.0 has 52 layers, and you can run the middle 24 layers one to four times per request. With two passes, for example, a token goes through 14 + 24 + 24 + 14 = 76 layers. |
+| 149 | 22&nbsp;Dec&nbsp;2026 | [Sage-NCP-Preview (9B)](./149_2026-12-22_sage-ncp-preview-9b/)<br>Shanghai AI Laboratory | **Dense hybrid**<br>8.9B total | InternLM's Sage-NCP-Preview-9B is a text-only LLM. In addition to the next token, it predicts a vector representing the next four tokens. The authors call this second task Next Concept Prediction (NCP). |
+| 150 | 23&nbsp;Dec&nbsp;2026 | [GLM-5.4 (744B)](./150_2026-12-23_glm-5-4/)<br>Z.ai | **Sparse MoE**<br>744B total, 40B active (5.4% active), 754B with the MTP layer | GLM-5.4 runs decoder layers 27–54 twice. The 26 layers before the loop and the 24 after it run once, giving 106 layer applications per token from 78 distinct layers. |
+| 151 | 24&nbsp;Dec&nbsp;2026 | [Tencent Hy4.1-flash (220B-A12B)](./151_2026-12-24_tencent-hy4-1-flash-220b-a12b/)<br>Tencent | **Sparse MoE**<br>220B total (155.5B backbone, 63.5B Engram, plus vision encoder and drafter), 11.3B active per text token (5.1% of total, 7.3% of backbone) | Hy4.1 Flash uses the same 42-layer text decoder and vision encoder as Hy4-flash. For speculative decoding, Tencent replaced DFly2 with DFly2.1. |
+| 152 | 25&nbsp;Dec&nbsp;2026 | [Ling 3.3 Flash (560B)](./152_2026-12-25_ling-3-3-flash/)<br>InclusionAI | **Sparse hybrid**<br>560B total, 25B active (4.5% active) | Ling-3.3-flash accepts text, images, and video. The figure shows the text decoder, where every eighth layer uses compressed sparse attention (CSA). |
+<!-- index-table:end -->
+
+## What is in each folder
+
+Folders are named `NNN_release-date_slug`, so they list in release order. Each one holds:
+
+- `README.md`: the diagram, specs, training facts, the math of every layer worked through step by step, and links
+- `metadata.json`: the gallery's specs, training facts and links as data
+
+After changing a folder, run `python3 scripts/build_index.py` to refresh the tables on this page. [scripts/](./scripts/) explains how everything else is built.
