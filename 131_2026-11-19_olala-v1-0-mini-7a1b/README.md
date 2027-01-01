@@ -35,8 +35,6 @@
 
 Notation follows [Inside the Transformer](https://factity.github.io/safe-ai/interp_test). $h^{(\ell)} \in \mathbb{R}^{T\times d_{\text{model}}}$ is the residual stream after layer $\ell$, $\bar h$ its normalized copy, $n_h$ the number of query heads, $n_{kv}$ the number of key/value heads, $d_h$ the head width, and $|V|$ the vocabulary size. The numbers below are read off this model's architecture diagram.
 
-**How to read this overview.** Each numbered section follows one stage of the forward pass, in the order a token meets it. Under each group of equations, a *where* list names every symbol the first time it appears, and a *Why this design* note explains what problem the component solves. The flowchart redraws the architecture diagram as the path a token takes through the model, and the step-by-step walkthrough follows one sentence from raw text to next-token probabilities with this model's real sizes.
-
 | Quantity | Value |
 |---|---|
 | $d_{\text{model}}$ (embedding width) | 1,536 |
@@ -80,7 +78,7 @@ flowchart TB
 
 ### Step-by-step walkthrough: one sentence through Olala v1.0 Mini (7A1B)
 
-This walkthrough follows *The cat sat on the mat* through Olala v1.0 Mini (7A1B) from raw text to a next-token probability, one operation at a time. Each step gives the algorithm, the tensor shape after every operation (with this model's real sizes), a short PyTorch snippet that does the same thing, and a small worked example. The toy vectors are made up and kept to 4 numbers so you can check them by hand; every size and count is this model's own.
+*The cat sat on the mat* through Olala v1.0 Mini (7A1B), one operation at a time: each step gives Olala v1.0 Mini (7A1B)'s algorithm, the tensor shape after every operation with its real sizes, a PyTorch snippet, and a small worked example. Toy vectors are made up and kept to 4 numbers so they can be checked by hand; every size and count is this model's own.
 
 **Dimensions used below**
 | Symbol | Meaning | Value in Olala v1.0 Mini (7A1B) |
@@ -95,47 +93,16 @@ This walkthrough follows *The cat sat on the mat* through Olala v1.0 Mini (7A1B)
 | $d_h$ | width of one attention head | not given |
 | $E$, $k$ | routed experts per MoE layer, experts chosen per token | 256, 6 |
 
-#### Step 1. Tokenize the text (byte-pair encoding)
+#### Step 1. Tokenize the text
 
-A network can only multiply numbers, so the text first becomes a list of integers. Two extremes don't work well: one id per *word* needs millions of ids and still fails on new words, while one id per *byte* needs only 256 ids but makes every sentence 3 to 4 times longer, and attention cost grows with the square of the length. Subword tokenizers sit in between: common words are one token, rare words are split into a few pieces, and any string can still be written, because single bytes remain in the vocabulary.
+**Tokenizer:** the diagram gives Olala v1.0 Mini (7A1B)'s vocabulary size ($151{,}936$ entries) but not the tokenizer itself, so only the vocabulary size is used below.
 
-**Tokenizer of Olala v1.0 Mini (7A1B):** a subword tokenizer with $151{,}936$ entries; the diagram does not name the scheme, but nearly all current LLMs use byte-level BPE, described below.
-
-**Training the merges (done once, before the model is trained).** Byte-level BPE learns its vocabulary from a large text sample:
-
-1. Pre-split the text with a regular expression into chunks $c_1, c_2, \dots$ (words with their leading space, numbers, punctuation), so merges never cross a word boundary.
-2. Write each chunk as UTF-8 bytes $b = (b_1, \dots, b_l)$ with $b_i \in \{0, \dots, 255\}$. The starting vocabulary is the 256 bytes, $V_0 = \{0, \dots, 255\}$.
-3. For $k = 1, 2, \dots, N$: count every adjacent pair of ids in the whole sample, take the most frequent pair $(p_k, q_k) = \arg\max_{(p,q)} \mathrm{freq}(p, q)$, give it a new id $r_k = 255 + k$, add it to the vocabulary ($V_k = V_{k-1} \cup \{r_k\}$) and replace every occurrence of the pair by $r_k$.
-4. Stop after $N$ merges. With $\lvert V\rvert = 151{,}936$, $N$ is about 151{,}680 minus the special tokens. The ordered merge list $\mathcal{M} = ((p_1, q_1) \to r_1, \dots)$ *is* the tokenizer.
-
-**Encoding our sentence.** The 22 characters of *The cat sat on the mat* are 22 bytes (all ASCII): `T`=84, `h`=104, `e`=101, `␣`=32, `c`=99, `a`=97, `t`=116, `s`=115, `o`=111, `n`=110, `m`=109. After pre-splitting into `The`, `␣cat`, `␣sat`, `␣on`, `␣the`, `␣mat`, the merges are applied to each chunk in the order they were learned. With a toy merge list $(99, 97) \to 256$, $(256, 116) \to 257$, $(32, 257) \to 258$, the chunk `␣cat` goes:
-
-| Step | Merge applied | Sequence |
-|---|---|---|
-| start | | $[32,\ 99,\ 97,\ 116]$ (`␣` `c` `a` `t`) |
-| 1 | $(99, 97) \to 256$ | $[32,\ 256,\ 116]$ (`␣` `ca` `t`) |
-| 2 | $(256, 116) \to 257$ | $[32,\ 257]$ (`␣` `cat`) |
-| 3 | $(32, 257) \to 258$ | $[258]$ (`␣cat`) |
-
-The real tokenizer learned these merges at other positions in its list, so the real id of `␣cat` is a different number, but the procedure is exactly this. Every word in our sentence is common, so each chunk collapses to a single token: 22 bytes become $T = 6$ tokens, about 3.7 bytes per token, which is typical for English.
+Taking each word of the sentence as one token (the usual result for common English words with a vocabulary of this size), it becomes $T = 6$ tokens:
 
 | Position $t$ | 0 | 1 | 2 | 3 | 4 | 5 |
 |---|---|---|---|---|---|---|
 | Piece | `The` | `␣cat` | `␣sat` | `␣on` | `␣the` | `␣mat` |
 | Token id | $x_0$ | $x_1$ | $x_2$ | $x_3$ | $x_4$ | $x_5$ |
-
-`The` and `␣the` are different tokens (capital letter, leading space). A rare word such as *tokenization* would end as two or three pieces, for example `token` + `ization`. Many models also prepend a beginning-of-sequence token, which would make $T = 7$; we keep $T = 6$.
-
-**Decoding** runs the merges backwards: each id $r_k$ expands into its pair $(p_k, q_k)$, recursively, until only bytes remain; the bytes are then read as UTF-8. So $258 \to (32, 257) \to (32, 256, 116) \to (32, 99, 97, 116) \to$ `␣cat`. Encoding and then decoding always gives back the original text.
-
-| Scheme | How it works | Used by |
-|---|---|---|
-| Byte-level BPE | Start from the 256 bytes, repeatedly merge the most frequent adjacent pair | GPT-2/3/4, Llama 3, Qwen, DeepSeek, most current LLMs |
-| WordPiece | Like BPE, but merges the pair that most increases the likelihood of the training text | BERT |
-| Unigram LM | Start from a large piece set and prune the pieces whose removal hurts likelihood least | T5, ALBERT (via SentencePiece) |
-| SentencePiece | A library that runs BPE or Unigram directly on raw text, writing spaces as `▁` | Gemma, Llama 1/2, T5 |
-
-In code, tokenization is one call, and the result is a $(B, T)$ tensor of integers:
 
 ```python
 ids = tokenizer.encode("The cat sat on the mat")   # 6 integers, each in [0, |V|)
@@ -144,7 +111,7 @@ x = torch.tensor([ids])                          # shape (B, T) = (1, 6)
 
 #### Step 2. Token embedding
 
-Each id is replaced by a learned vector of $d_{\text{model}}$ numbers. The vectors are trained so that geometry carries meaning: tokens used in similar ways point in similar directions, so their dot product is large. Nothing is computed at this step beyond a table lookup.
+Each id selects one row of Olala v1.0 Mini (7A1B)'s embedding matrix: a table lookup, nothing is computed.
 
 **Algorithm 1 · Token embedding**
 - Input: token ids $x \in \{0, \dots, \lvert V\rvert - 1\}^{B \times T}$, here shape $(1,\ 6)$.
@@ -152,7 +119,7 @@ Each id is replaced by a learned vector of $d_{\text{model}}$ numbers. The vecto
 - Lookup: $E_{b,t,:} = W_E[x_{b,t}, :]$ for every batch index $b$ and position $t$.
 - Output: $E \in \mathbb{R}^{B \times T \times d_{\text{model}}}$, shape $(1,\ 6,\ 1{,}536)$: one vector per token.
 
-Toy example with $d_{\text{model}} = 4$: if row $x_1$ (`␣cat`) of $W_E$ is $[0.1,\ -0.3,\ 0.8,\ 0.05]$ and row $x_2$ (`␣sat`) is $[0.0,\ 0.5,\ 0.1,\ -0.2]$, those two rows are the vectors for *cat* and *sat*. Their dot product, $0.1 \cdot 0 + (-0.3)(0.5) + 0.8 \cdot 0.1 + 0.05(-0.2) = -0.08$, is close to zero: in this toy space the two words are unrelated.
+Toy example with $d_{\text{model}} = 4$: if row $x_1$ of $W_E$ is $[0.1,\ -0.3,\ 0.8,\ 0.05]$, that row is the vector for *cat*; in Olala v1.0 Mini (7A1B) the same lookup returns $1{,}536$ numbers per token.
 
 ```python
 tok_emb = nn.Embedding(151936, 1536)   # W_E: |V| x d_model
@@ -162,15 +129,11 @@ h = embed_norm(h)                       # extra norm right after the embedding
 
 #### Step 3. Position information
 
-Attention compares every token with every other token and, on its own, has no idea of order: *The cat sat on the mat* and *The mat sat on the cat* would contain the same set of vectors. Position has to be injected somewhere.
-
 **No explicit positions (NoPE).** Nothing is added or rotated. The causal mask (Step 5) still breaks the symmetry: *cat* can only see *The* and itself while *mat* sees all six tokens, and the network learns to infer position from that.
 
 The recurrent layers (Mamba-3) need no position signal at all: they process tokens strictly in order, so order is built into their state.
 
 #### Step 4. Normalization
-
-Sums of many vectors drift in size from layer to layer. A norm layer rescales each token vector to a standard size before a sublayer reads it, which keeps activations and gradients in a range where training is stable.
 
 **Olala v1.0 Mini (7A1B) uses RMSNorm.** The norm sits after each residual addition (post-norm). Counting the final norm before the output layer, that is 72 norm layers, each with its own $1{,}536$ learned gains $\gamma$ (110.59k parameters in total).
 
@@ -194,8 +157,6 @@ QK-Norm adds one more RMSNorm inside attention, applied to every query and key h
 
 #### Step 5. Mixing information across tokens
 
-Attention lets each token build its output as a weighted average of other tokens' value vectors, weighted by how well its query matches their keys.
-
 **Algorithm 4 · Causal self-attention**
 1. Project the normalized tokens to queries, keys and values and split them into heads.
 2. Score every query against every earlier key: $S = QK^{\top}/\sqrt{d_h}$, add the causal mask, softmax each row.
@@ -208,11 +169,11 @@ Its Mamba-3 layers replace attention with a recurrent memory. For each head they
 2. update the state: decay it with a gate $\alpha_t \in (0, 1)$, then write the new association, $S_t = \alpha_t S_{t-1} + \text{(write of } k_t, v_t)$;
 3. read the output $o_t = S_t^{\top} q_t$, gate it and project it back to $d_{\text{model}}$.
 
-For our sentence: *The* writes into an empty state, *cat* reads what *The* wrote and adds itself, and so on to *mat*. The state has the same size after 6 tokens as after 100,000, so these layers need no growing KV cache and cost the same per token at any context length.
+For our sentence: *The* writes into an empty state, *cat* reads what *The* wrote and adds itself, and so on to *mat*. The state has the same size after 6 tokens as after 32k (the full context), so these layers need no growing KV cache.
 
 #### Step 6. Feed-forward network
 
-After attention has mixed information across tokens, every token is transformed on its own by the same MLP: tokens do not interact here. The MLP holds most of the model's parameters and is where much of its factual knowledge is stored.
+Each token goes through Olala v1.0 Mini (7A1B)'s feed-forward network on its own; tokens do not interact in this step.
 
 Olala v1.0 Mini (7A1B) has no dense FFN: every layer uses the mixture of experts below, and each expert is exactly this network with $d_{ff}$ = expert width = 768.
 
@@ -229,7 +190,7 @@ Cost of one expert: two matrices of $1{,}536 \times 768$ = 2.36M parameters per 
 ```python
 up, down = nn.Linear(1536, 768), nn.Linear(768, 1536)
 y = down(torch.relu(up(h_bar))**2)      # (1, 6, 768) inside, (1, 6, 1536) out
-h = h + drop(y)                                    # dropout p = 0.0
+h = h + y
 ```
 
 **Algorithm 5b · Mixture of experts.** In Olala v1.0 Mini (7A1B) the FFN is a mixture of experts. Each MoE layer holds 256 experts of width 768.
@@ -241,7 +202,7 @@ h = h + drop(y)                                    # dropout p = 0.0
 
 Worked example with 4 experts and top-2: router scores $[0.9,\ 0.2,\ 0.7,\ 0.1]$ for *cat* keep experts 1 and 3 with weights $0.9/1.6 = 0.5625$ and $0.7/1.6 = 0.4375$, so the output is $0.5625\,\mathrm{FFN}_1(\bar h) + 0.4375\,\mathrm{FFN}_3(\bar h)$. *mat* might use two completely different experts.
 
-Cost in Olala v1.0 Mini (7A1B): one expert has 2.36M parameters, so one MoE layer stores 603.98M in routed experts, but each token runs only 7 experts (16.52M). That gap is why an MoE model can be very large yet cheap per token.
+Cost in Olala v1.0 Mini (7A1B): one expert has 2.36M parameters, so one MoE layer stores 603.98M in routed experts, but each token runs only 7 experts (16.52M).
 
 ```python
 logits = router(h_bar)                          # (1, 6, 256)
@@ -252,15 +213,7 @@ y = y + shared_expert(h_bar)
 h = h + y
 ```
 
-#### Step 7. Dropout (training only)
-
-**Algorithm 6 · Dropout with rate $p$.** During training, draw a random keep-mask $\mu_i \sim \mathrm{Bernoulli}(1 - p)$ for every number, zero the dropped ones and divide the rest by $1 - p$: $y_i = \mu_i x_i / (1 - p)$. The division keeps the expected value $\mathbb{E}[y_i] = x_i$, so nothing has to change at inference, where dropout is switched off ($y = x$).
-
-The diagram shows no dropout, and large pretraining runs like Olala v1.0 Mini (7A1B)'s normally use $p = 0$: the model sees most of its training text only once, so overfitting, the problem dropout addresses, is not the bottleneck. The `drop(...)` calls in the snippets are therefore identities here; they mark where dropout would go (embedding sum, attention weights, sublayer outputs) if it were enabled, for example when fine-tuning on a small dataset.
-
-Worked example with $p = 0.25$: $x = [0.5,\ 1,\ -0.2,\ 0.8]$ and mask $\mu = [1,\ 0,\ 1,\ 1]$ give $y = [0.667,\ 0,\ -0.267,\ 1.067]$ (kept values × $1/0.75 = 1.333$).
-
-#### Step 8. Assembling the decoder block and the full model
+#### Step 7. Assembling the decoder block and the full model
 
 One block applies Steps 4 to 6 twice: normalize, the mixer of Step 5 (attention or recurrent), add; normalize, feed-forward, add. Olala v1.0 Mini (7A1B) stacks 36 blocks, each with its own weights. The hidden state keeps shape $(1,\ 6,\ 1{,}536)$ all the way through.
 
@@ -268,7 +221,7 @@ $$
 h^{(\ell)} = h^{(\ell-1)} + \mathrm{Mix}\big(\mathrm{Norm}(h^{(\ell-1)})\big) \;\Rightarrow\; h^{(\ell)} \leftarrow h^{(\ell)} + \mathrm{FFN}\big(\mathrm{Norm}(h^{(\ell)})\big), \qquad \ell = 1, \dots, 36
 $$
 
-Here $h^{(\ell)}$ is the residual stream after block $\ell$ and $\mathrm{Mix}$ is the token mixer. Worked example of one residual add: $[1.0,\ 2.0,\ -0.5,\ 0.3] + [0.1,\ -0.3,\ 0.2,\ 0.0] = [1.1,\ 1.7,\ -0.3,\ 0.3]$. Each sublayer only nudges the stream, which keeps a direct path from the output back to the embeddings for gradients.
+Here $h^{(\ell)}$ is the residual stream after block $\ell$ and $\mathrm{Mix}$ is the token mixer. Worked example of one residual add: $[1.0,\ 2.0,\ -0.5,\ 0.3] + [0.1,\ -0.3,\ 0.2,\ 0.0] = [1.1,\ 1.7,\ -0.3,\ 0.3]$.
 
 ```python
 config = dict(
@@ -280,7 +233,6 @@ config = dict(
     head_dim=?,
     n_experts=256,
     top_k=6,
-    dropout=0.0,
     tie_embeddings=False,
 )
 
@@ -295,36 +247,30 @@ def model(x):                            # x: (B, T) token ids
     for block in blocks:                 # 36 blocks
         h = block(h)
     pass                                 # no separate final norm
-    return h @ W_U                       # Step 9: (B, T, |V|) logits
+    return h @ W_U                       # Step 8: (B, T, |V|) logits
 ```
 
-#### Step 9. Unembedding: from hidden state to the next token
+#### Step 8. Unembedding: from hidden state to the next token
 
-**Step 9.1 · Logits.** The final normalized hidden states are multiplied by the unembedding matrix $W_U \in \mathbb{R}^{d_{\text{model}} \times \lvert V\rvert}$: $z = \mathrm{Norm}(h^{(L)})\, W_U$, shape $(1,\ 6,\ 151{,}936)$. Row $t$ scores every vocabulary entry as the token at position $t + 1$. Training uses all 6 rows at once; generation only needs the last row, the one for *mat*.
+**Step 8.1 · Logits.** The final normalized hidden states are multiplied by the unembedding matrix $W_U \in \mathbb{R}^{d_{\text{model}} \times \lvert V\rvert}$: $z = \mathrm{Norm}(h^{(L)})\, W_U$, shape $(1,\ 6,\ 151{,}936)$. Row $t$ scores every vocabulary entry as the token at position $t + 1$. Training uses all 6 rows at once; generation only needs the last row, the one for *mat*.
 
 **No weight tying.** Olala v1.0 Mini (7A1B) has a separate output matrix with 233.37M more parameters, so input and output token vectors can differ.
 
-**Step 9.2 · Softmax with temperature.** $P(v) = e^{z_v/\tau} / \sum_u e^{z_u/\tau}$. Temperature $\tau < 1$ sharpens the distribution, $\tau > 1$ flattens it, $\tau \to 0$ becomes greedy.
+**Step 8.2 · Probabilities.** A softmax over the $151{,}936$ logits of the last row gives the next-token distribution, $P(v) = e^{z_v} / \sum_u e^{z_u}$.
 
-Worked example for the row of *mat*, three candidates: logits `.` = 3.1, `␣and` = 2.0, `␣today` = 1.2. At $\tau = 1$: $e^{3.1} = 22.2$, $e^{2.0} = 7.39$, $e^{1.2} = 3.32$, sum $32.91$, so $P = [0.675,\ 0.225,\ 0.101]$. At $\tau = 0.7$: $P = [0.785,\ 0.163,\ 0.052]$, more peaked.
+Worked example for the row of *mat*, three candidates: logits `.` = 3.1, `␣and` = 2.0, `␣today` = 1.2. $e^{3.1} = 22.2$, $e^{2.0} = 7.39$, $e^{1.2} = 3.32$, sum $32.91$, so $P = [0.675,\ 0.225,\ 0.101]$.
 
-**Step 9.3 · Select a token.** Greedy decoding takes $\arg\max_v P(v)$ (here `.`); sampling draws $v \sim P$, usually after keeping only the top-$k$ tokens or the smallest set whose probabilities add up to $p$ (top-$p$).
-
-**Step 9.4 · Decode.** The chosen id is turned back into bytes by undoing the BPE merges (Step 1) and appended to the text. The new token is appended to $x$ and the model runs again for the next one; keys and values of earlier tokens are cached, so each new step only processes one token.
-
-**Training loss.** The target for position $t$ is the real token $x_{t+1}$. If the model gave `.` probability $0.675$, that position's loss is $-\ln 0.675 = 0.393$. The loss is averaged over all positions and all training text, and backpropagation adjusts every weight above to lower it.
+**Step 8.3 · Decode and continue.** The chosen id is turned back into text by mapping it back to its text piece. It is appended to the input and Olala v1.0 Mini (7A1B) runs again; the recurrent layers carry their state forward and the attention layers keep their KV cache, so each new step processes only the new token.
 
 ```python
 logits = final_norm(h) @ W_U                # (1, 6, 151936)
-probs = (logits[:, -1] / temperature).softmax(-1)   # next-token distribution after 'mat'
-next_id = torch.multinomial(probs, 1)        # or probs.argmax(-1) for greedy
-loss = F.cross_entropy(logits[:, :-1].flatten(0, 1), x[:, 1:].flatten())   # training
+probs = logits[:, -1].softmax(-1)            # next-token distribution after 'mat'
 ```
 
-#### Step 10. Model card arithmetic
+#### Step 9. Model card arithmetic
 - **Weights:** 6.8B parameters, 1B active per token; stored in bf16 (2 bytes each) that is about 12.7 GiB.
-- **KV cache:** 7,840 numbers per token over all layers (15.3 KiB in bf16); our 6 tokens use 47,040 numbers, and a full context of 100,000 tokens would use 1.5 GiB.
-- **Training compute:** with the rule of thumb $C \approx 6ND$ (about 6 floating-point operations per parameter per training token: 2 forward, 4 backward), $N = 1B$ active parameters and $D = 12.8T$ tokens give $C \approx 7.68 \times 10^{22}$ FLOPs. This is an estimate, not a reported figure.
+- **KV cache:** 7,840 numbers per token over all layers (15.3 KiB in bf16); our 6 tokens use 47,040 numbers, and its full 32k-token context would use 490.0 MiB.
+- **Training compute:** using $C \approx 6ND$ (about 6 floating-point operations per parameter per training token: 2 forward, 4 backward), $N = 1B$ active parameters and $D = 12.8T$ tokens give $C \approx 7.68 \times 10^{22}$ FLOPs. This is an estimate, not a reported figure.
 
 ### 1. Token embedding
 
@@ -371,7 +317,7 @@ where
 
 The blocks use GeoNorm, applied after each residual add (see section 5).
 
-**Why this design:** RMSNorm keeps only the rescaling part of LayerNorm. It costs less, has no bias, and in practice trains as stably, which is why nearly every modern decoder uses it.
+**Why this design:** RMSNorm only rescales: there is no mean subtraction and no bias, so it is cheap per token while still resetting the size of every vector before each sublayer reads it.
 
 ### 3. Token mixers
 
@@ -530,7 +476,7 @@ where
 - $d_{\ell}$: latent width the routed experts run in
 - $\ell$: layer index
 
-**Why this design:** An MoE layer stores many expert FFNs but runs only $k$ of them per token, so total capacity grows with $E$ while compute per token stays close to that of one small FFN. A shared expert learns what every token needs, leaving the routed experts free to specialise.
+**Why this design:** Each token runs 6 of 256 routed experts plus 1 shared expert, so total capacity grows with the number of experts while compute per token stays close to that of a few small FFNs. The shared expert handles what every token needs, leaving the routed experts free to specialise.
 
 ### 5. Decoder block and residual stream
 
@@ -567,10 +513,10 @@ The seven attention layers need 15,680 bytes per token if the rank-4 K/V factors
 
 ### 7. Unembedding and next-token probability
 
-The output matrix $W_U$ is a separate (untied) parameter. The final normalized hidden state is projected to vocabulary logits, then sampled with temperature $\tau$:
+The output matrix $W_U$ is a separate (untied) parameter. The final normalized hidden state is projected to vocabulary logits, and a softmax turns them into next-token probabilities:
 
 $$
-z = \mathrm{RMSNorm}\big(h^{(L)}_t\big)\, W_U \in \mathbb{R}^{|V|},\qquad P(x_{t+1} = v \mid x_{\le t}) = \frac{e^{z_v/\tau}}{\sum_{u} e^{z_u/\tau}}
+z = \mathrm{RMSNorm}\big(h^{(L)}_t\big)\, W_U \in \mathbb{R}^{|V|},\qquad P(x_{t+1} = v \mid x_{\le t}) = \frac{e^{z_v}}{\sum_{u} e^{z_u}}
 $$
 
 where
@@ -581,7 +527,6 @@ where
 - $P(x_{t+1} = v)$: probability of the next token
 - $v$: a vocabulary entry
 - $u$: summation index over the vocabulary
-- $\tau$: sampling temperature (lower is more deterministic)
 
 Training minimizes next-token cross-entropy, $\mathcal{L} = -\frac{1}{T}\sum_t \log P(x_{t+1}\mid x_{\le t})$.
 

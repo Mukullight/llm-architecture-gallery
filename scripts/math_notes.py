@@ -271,17 +271,18 @@ def symbols_in(eq):
 DESIGN = [
     ("Token embedding", "A lookup table is the cheapest way to turn a discrete id into a vector the network can add and multiply. Everything downstream only ever sees these vectors, so the embedding width sets the size of every later layer."),
     ("Normalization: LayerNorm", "Normalizing each token vector keeps activations at a steady scale as depth grows, so gradients neither explode nor vanish. The learned $\\gamma$ and $\\beta$ let each channel recover any scale and offset it needs."),
-    ("Normalization: RMSNorm", "RMSNorm keeps only the rescaling part of LayerNorm. It costs less, has no bias, and in practice trains as stably, which is why nearly every modern decoder uses it."),
+    ("Normalization: RMSNorm", "RMSNorm only rescales: there is no mean subtraction and no bias, so it is cheap per token while still resetting the size of every vector before each sublayer reads it."),
     ("DiffTPA", "Factorizing Q, K and V into a few rank-1 terms shrinks the KV cache. Subtracting a second attention map cancels attention that both maps put on irrelevant tokens, which sharpens what is left."),
     ("MLA", "Caching one small latent per token instead of full keys and values cuts memory by an order of magnitude. The up-projections recreate per-head keys and values on the fly, and the separate RoPE key keeps position information out of the compressed part."),
-    ("MHA", "Several heads let the layer look for several relations at once (syntax, coreference, copying), each in its own $d_h$-wide subspace."),
-    ("MQA", "Sharing one key/value head across all query heads makes the KV cache $n_h$ times smaller and decoding faster, at a small cost in quality."),
-    ("GQA", "Grouped-query attention sits between MHA and MQA: groups of query heads share one KV head, so the KV cache shrinks by $n_h / n_{kv}$ while quality stays close to full multi-head attention."),
+    ("MHA", lambda c: (f"{c['nh']} heads" if c.get('nh') else "Several heads") + " let each layer track several relations at once (syntax, coreference, copying), each in its own $d_h$-wide subspace, and every head keeps its own keys and values."),
+    ("MQA", lambda c: "All " + (f"{c['nh']} " if c.get('nh') else "") + "query heads share one key/value head, so the KV cache holds a single head per layer" + (f", {c['nh']} times less than one per query head." if c.get('nh') else ".")),
+    ("GQA", lambda c: (f"The {c['nh']} query heads share {c['nkv']} key/value heads, {c['nh'] // c['nkv']} query heads per group, so the KV cache stores {c['nkv']} heads per layer instead of {c['nh']} (a {c['nh'] // c['nkv']}× saving) while every query head keeps its own attention pattern." if c.get('nh') and c.get('nkv') and c['nh'] > c['nkv'] else "Groups of query heads share one key/value head, so the KV cache stores only $n_{kv}$ heads per layer while every query head keeps its own attention pattern.")),
     ("Position: RoPE", "Rotating queries and keys makes their dot product depend on the distance $t-s$ rather than on absolute positions, so the same weights work at every position and attention naturally favours relative offsets."),
     ("Position: NoPE", "Without explicit positions, the causal mask alone still tells a token what came before it. Dropping positional signals can help a model generalize to contexts longer than it was trained on."),
     ("Position: learned relative bias", "A bias per distance lets each head learn how quickly its attention should fall off with distance."),
     ("QK-Norm", "Normalizing queries and keys bounds the attention logits, which prevents a few huge scores from saturating the softmax and keeps large-scale training stable."),
-    ("Sliding-window attention", "Most useful context is local. Restricting most layers to a window of $w$ tokens keeps their cost and cache constant in the context length, while the few global layers still connect distant tokens."),
+    ("Sliding-window attention", lambda c: "Local layers attend only to the last " + (f"{c['w']:,}" if isinstance(c.get('w'), int) else "$w$") + " tokens, so their cost and KV cache stay constant however long the context gets"
+     + (f"; with the {c['ratio']} local:global pattern, the global layers carry information across longer distances." if c.get('ratio') else "; the global layers carry information across longer distances.")),
     ("Attention sinks", "A head that has nothing useful to attend to can park its weight on the sink instead of on an arbitrary real token, which keeps the outputs of other tokens clean."),
     ("Output gate", "The gate lets each head switch its output off for tokens where it is not useful. This adds a cheap non-linearity and removes the need for heads to dump attention on a dummy token."),
     ("Exclusive self-attention", "Attention often copies a token's own value back to it, which the residual connection already provides. Removing that component forces attention to carry information from other tokens only."),
@@ -297,10 +298,13 @@ DESIGN = [
     ("Lightning Attention", "Dropping the softmax lets attention be computed as a running sum, so cost grows linearly with context. Block-wise computation keeps it fast on GPUs."),
     ("short convolution", "A convolution over the last few tokens gives cheap local context (like n-gram features), which frees attention layers to focus on long-range structure."),
     ("Feed-forward: GELU", "The MLP processes each token independently. It holds most of the parameters and is where much of the model's factual knowledge is stored."),
-    ("Feed-forward: SwiGLU", "The gate branch decides, per hidden unit, how much of the up-projection passes through. Gated MLPs consistently beat plain ones at the same parameter count."),
-    ("Feed-forward: GeGLU", "Same gated design as SwiGLU, with a GELU gate."),
+    ("Feed-forward: SwiGLU", "The SiLU gate branch decides, per hidden unit, how much of the up-projection passes through, giving the MLP a learned, input-dependent filter."),
+    ("Feed-forward: GeGLU", "The GELU gate branch decides, per hidden unit, how much of the up-projection passes through, giving the MLP a learned, input-dependent filter."),
     ("Feed-forward: ReLU", "Squared ReLU is cheap, produces very sparse activations, and trains well without a separate gate projection."),
-    ("Mixture of experts", "An MoE layer stores many expert FFNs but runs only $k$ of them per token, so total capacity grows with $E$ while compute per token stays close to that of one small FFN. A shared expert learns what every token needs, leaving the routed experts free to specialise."),
+    ("Mixture of experts", lambda c: ((f"Each token runs {c['k']} of {c['E']:,} routed experts" if c.get('k') and c.get('E') else "Each token runs only a few of the routed experts")
+     + (f" plus {c['shared']} shared expert{'s' if c['shared'] > 1 else ''}" if c.get('shared') else "")
+     + ", so total capacity grows with the number of experts while compute per token stays close to that of a few small FFNs."
+     + (" The shared expert handles what every token needs, leaving the routed experts free to specialise." if c.get('shared') else ""))),
     ("Decoder block", "The residual stream is a running sum that every sublayer reads from and writes to. Adding outputs instead of replacing the state keeps a direct gradient path from the loss to every layer, and normalizing the sublayer inputs (pre-norm) keeps deep stacks stable."),
     ("Gated residual blend", "A learned gate controls how much each sublayer changes the stream, which helps very deep or very wide models keep a stable signal scale."),
     ("Short convolution on sublayer outputs", "The short convolution mixes each sublayer's output with the previous few tokens' outputs, adding cheap local context at every layer."),
@@ -316,17 +320,17 @@ DESIGN = [
 ]
 
 
-def design_note(title):
+def design_note(title, ctx=None):
     if title.startswith(("Step-by-step", "Step ")):
         return None
     for key, text in DESIGN:
         if key.lower() in title.lower():
-            return text
+            return text(ctx or {}) if callable(text) else text
     return None
 
 
 # --------------------------------------------------------------------- annotate
-def annotate(lines):
+def annotate(lines, ctx=None):
     """Add "where" symbol lists after equation groups and design notes after subsections."""
     out, defined, i, note = [], set(), 0, None
     n = len(lines)
@@ -344,7 +348,7 @@ def annotate(lines):
             if note:
                 out += [f"**Why this design:** {note}", ""]
             title = ln.lstrip("#").strip()
-            note = design_note(title) if not ln.startswith("<!--") else None
+            note = design_note(title, ctx) if not ln.startswith("<!--") else None
             out.append(ln)
             i += 1
             continue

@@ -81,6 +81,21 @@ def params_from_scale(s):
     return t, a
 
 
+def context_tokens(s):
+    """(tokens, label) for the first context length in a string such as '128k (YaRN)' or '1,024'."""
+    m = re.search(r"([\d.,]+)\s*([kKM]?)", str(s or ""))
+    if not m:
+        return None, None
+    try:
+        v = float(m.group(1).replace(",", ""))
+    except ValueError:
+        return None, None
+    mult = {"k": 1024, "K": 1024, "M": 1024 ** 2}.get(m.group(2), 1)
+    if v * mult < 1000:
+        return None, None
+    return int(v * mult), (m.group(1) + m.group(2)) if m.group(2) else f"{int(v):,}"
+
+
 def tokens_from_data(s):
     m = re.match(r"\s*[≈~>]*\s*([\d.]+)\s*T tokens", s or "")
     return float(m.group(1)) * 1e12 if m else None
@@ -132,6 +147,7 @@ def walkthrough(F, m, sv):
     gpt2 = F["gpt2"]
     p_drop = 0.1 if gpt2 else 0.0
     linear = linear_names(F)
+    ctx_n, ctx_l = context_tokens(sv(F, "ctx") or facts.get("Context (tokens)"))
     out = []
     A = out.append
 
@@ -140,10 +156,9 @@ def walkthrough(F, m, sv):
 
     # ------------------------------------------------------------ intro
     para(f"### Step-by-step walkthrough: one sentence through {name}")
-    para(f"This walkthrough follows *{SENT}* through {name} from raw text to a next-token probability, one operation at a time."
-         " Each step gives the algorithm, the tensor shape after every operation (with this model's real sizes), a short"
-         " PyTorch snippet that does the same thing, and a small worked example. The toy vectors are made up and kept to"
-         " 4 numbers so you can check them by hand; every size and count is this model's own.")
+    para(f"*{SENT}* through {name}, one operation at a time: each step gives {name}'s algorithm, the tensor shape after every"
+         " operation with its real sizes, a PyTorch snippet, and a small worked example. Toy vectors are made up and kept"
+         " to 4 numbers so they can be checked by hand; every size and count is this model's own.")
     rows = [("$B$", "batch size (sentences processed together)", "1"),
             ("$T$", "sequence length in tokens", "6"),
             ("$d_{\\text{model}}$", "model width: length of every token vector in the residual stream", f"{d:,}" if d else "not given"),
@@ -174,59 +189,47 @@ def walkthrough(F, m, sv):
     # ------------------------------------------------------------ 1. tokenize
     scheme = tok[0] if tok else None
     nmerge = f"about {n(V - 256)}" if V else "$\\lvert V\\rvert - 256$"
-    para("#### Step 1. Tokenize the text (byte-pair encoding)")
-    para("A network can only multiply numbers, so the text first becomes a list of integers. Two extremes don't work well:"
-         " one id per *word* needs millions of ids and still fails on new words, while one id per *byte* needs only 256 ids"
-         " but makes every sentence 3 to 4 times longer, and attention cost grows with the square of the length."
-         " Subword tokenizers sit in between: common words are one token, rare words are split into a few pieces, and any"
-         " string can still be written, because single bytes remain in the vocabulary.")
-    para(f"**Tokenizer of {name}:** " + (tok[2] + "." if tok else
-         f"a subword tokenizer with {('$' + n(V) + '$') if exact else ('about ' + Vs) if Vs else 'a fixed number of'} entries;"
-         " the diagram does not name the scheme, but nearly all current LLMs use byte-level BPE, described below."))
-    para("**Training the merges (done once, before the model is trained).** Byte-level BPE learns its vocabulary from a large text sample:")
-    para("1. Pre-split the text with a regular expression into chunks $c_1, c_2, \\dots$ (words with their leading space, numbers, punctuation), so merges never cross a word boundary.",
-         "2. Write each chunk as UTF-8 bytes $b = (b_1, \\dots, b_l)$ with $b_i \\in \\{0, \\dots, 255\\}$. The starting vocabulary is the 256 bytes, $V_0 = \\{0, \\dots, 255\\}$.",
-         "3. For $k = 1, 2, \\dots, N$: count every adjacent pair of ids in the whole sample, take the most frequent pair $(p_k, q_k) = \\arg\\max_{(p,q)} \\mathrm{freq}(p, q)$,"
-         " give it a new id $r_k = 255 + k$, add it to the vocabulary ($V_k = V_{k-1} \\cup \\{r_k\\}$) and replace every occurrence of the pair by $r_k$.",
-         f"4. Stop after $N$ merges. With {('$\\lvert V\\rvert = ' + n(V) + '$') if exact else 'this vocabulary'}, $N$ is {nmerge} minus the special tokens. The ordered merge list $\\mathcal{{M}} = ((p_1, q_1) \\to r_1, \\dots)$ *is* the tokenizer.")
-    para("**Encoding our sentence.** The 22 characters of *The cat sat on the mat* are 22 bytes (all ASCII):"
-         " `T`=84, `h`=104, `e`=101, `␣`=32, `c`=99, `a`=97, `t`=116, `s`=115, `o`=111, `n`=110, `m`=109."
-         " After pre-splitting into `The`, `␣cat`, `␣sat`, `␣on`, `␣the`, `␣mat`, the merges are applied to each chunk in the order they were learned."
-         " With a toy merge list $(99, 97) \\to 256$, $(256, 116) \\to 257$, $(32, 257) \\to 258$, the chunk `␣cat` goes:")
-    para("| Step | Merge applied | Sequence |", "|---|---|---|",
-         "| start | | $[32,\\ 99,\\ 97,\\ 116]$ (`␣` `c` `a` `t`) |",
-         "| 1 | $(99, 97) \\to 256$ | $[32,\\ 256,\\ 116]$ (`␣` `ca` `t`) |",
-         "| 2 | $(256, 116) \\to 257$ | $[32,\\ 257]$ (`␣` `cat`) |",
-         "| 3 | $(32, 257) \\to 258$ | $[258]$ (`␣cat`) |")
-    para("The real tokenizer learned these merges at other positions in its list, so the real id of `␣cat` is a different number,"
-         " but the procedure is exactly this. Every word in our sentence is common, so each chunk collapses to a single token:"
-         " 22 bytes become $T = 6$ tokens, about 3.7 bytes per token, which is typical for English.")
-    para("| Position $t$ | 0 | 1 | 2 | 3 | 4 | 5 |", "|---|---|---|---|---|---|---|",
-         "| Piece | `The` | `␣cat` | `␣sat` | `␣on` | `␣the` | `␣mat` |",
-         "| Token id | $x_0$ | $x_1$ | $x_2$ | $x_3$ | $x_4$ | $x_5$ |")
-    para("`The` and `␣the` are different tokens (capital letter, leading space). A rare word such as *tokenization* would"
-         " end as two or three pieces, for example `token` + `ization`. Many models also prepend a beginning-of-sequence"
-         " token, which would make $T = 7$; we keep $T = 6$.")
-    para("**Decoding** runs the merges backwards: each id $r_k$ expands into its pair $(p_k, q_k)$, recursively, until only"
-         " bytes remain; the bytes are then read as UTF-8. So $258 \\to (32, 257) \\to (32, 256, 116) \\to (32, 99, 97, 116) \\to$ `␣cat`."
-         " Encoding and then decoding always gives back the original text.")
-    para("| Scheme | How it works | Used by |", "|---|---|---|",
-         "| Byte-level BPE | Start from the 256 bytes, repeatedly merge the most frequent adjacent pair | GPT-2/3/4, Llama 3, Qwen, DeepSeek, most current LLMs |",
-         "| WordPiece | Like BPE, but merges the pair that most increases the likelihood of the training text | BERT |",
-         "| Unigram LM | Start from a large piece set and prune the pieces whose removal hurts likelihood least | T5, ALBERT (via SentencePiece) |",
-         "| SentencePiece | A library that runs BPE or Unigram directly on raw text, writing spaces as `▁` | Gemma, Llama 1/2, T5 |")
-    if scheme:
-        para(f"{name} uses **{scheme}**. In code, tokenization is one call, and the result is a $(B, T)$ tensor of integers:")
+    sp = scheme == "SentencePiece"
+    sym = "▁" if sp else "␣"
+    para("#### Step 1. Tokenize the text")
+    if tok:
+        para(f"**Tokenizer:** {tok[2]}.")
     else:
-        para("In code, tokenization is one call, and the result is a $(B, T)$ tensor of integers:")
+        para(f"**Tokenizer:** the diagram gives {name}'s vocabulary size"
+             + (f" ({('$' + n(V) + '$') if exact else 'about ' + Vs} entries)" if Vs else "") + " but not the tokenizer itself, so only the vocabulary size is used below.")
+    if scheme == "BPE":
+        para(f"**How its vocabulary was built (byte-level BPE, done once before training):**")
+        para("1. The training text is pre-split with a regular expression into chunks $c_1, c_2, \\dots$ (words with their leading space, numbers, punctuation).",
+             "2. Each chunk is written as UTF-8 bytes $b = (b_1, \\dots, b_l)$, $b_i \\in \\{0, \\dots, 255\\}$; the starting vocabulary is $V_0 = \\{0, \\dots, 255\\}$.",
+             "3. For $k = 1, \\dots, N$: the most frequent adjacent pair $(p_k, q_k) = \\arg\\max_{(p,q)} \\mathrm{freq}(p, q)$ gets the new id $r_k = 255 + k$, is added to the vocabulary ($V_k = V_{k-1} \\cup \\{r_k\\}$) and is replaced everywhere by $r_k$.",
+             f"4. {('$N = ' + n(V - 257) + '$ merges plus one special token give $\\lvert V\\rvert = ' + n(V) + '$.') if name.startswith('GPT-2') else ('With $\\lvert V\\rvert = ' + n(V) + '$, $N$ is ' + n(V - 256) + ' minus the special tokens.') if exact else ('With about ' + Vs + ' entries, $N$ is about ' + n(V - 256) + ' minus the special tokens.') if V else ''}"
+             " The ordered merge list $\\mathcal{M} = ((p_1, q_1) \\to r_1, \\dots)$ is the tokenizer.")
+        para("**Encoding our sentence.** Its 22 characters are 22 bytes: `T`=84, `h`=104, `e`=101, `␣`=32, `c`=99, `a`=97, `t`=116, `s`=115, `o`=111, `n`=110, `m`=109."
+             " The pre-split gives `The`, `␣cat`, `␣sat`, `␣on`, `␣the`, `␣mat`, and the merges are applied to each chunk in the order they were learned."
+             " With a toy merge list $(99, 97) \\to 256$, $(256, 116) \\to 257$, $(32, 257) \\to 258$ (the real list reaches the same result with other ids), `␣cat` goes:")
+        para("| Step | Merge applied | Sequence |", "|---|---|---|",
+             "| start | | $[32,\\ 99,\\ 97,\\ 116]$ (`␣` `c` `a` `t`) |",
+             "| 1 | $(99, 97) \\to 256$ | $[32,\\ 256,\\ 116]$ (`␣` `ca` `t`) |",
+             "| 2 | $(256, 116) \\to 257$ | $[32,\\ 257]$ (`␣` `cat`) |",
+             "| 3 | $(32, 257) \\to 258$ | $[258]$ (`␣cat`) |")
+        para("Every word of the sentence is in the vocabulary as a single piece, so the 22 bytes become $T = 6$ tokens:")
+    elif sp:
+        para("SentencePiece works on the raw character stream: spaces are written as `▁` and kept inside the pieces, the text is split into the"
+             " most likely sequence of pieces from the learned vocabulary, and characters missing from it fall back to their UTF-8 bytes."
+             " Each word of our sentence is a single piece, so it becomes $T = 6$ tokens:")
+    else:
+        para("Taking each word of the sentence as one token (the usual result for common English words with a vocabulary of this size), it becomes $T = 6$ tokens:")
+    para("| Position $t$ | 0 | 1 | 2 | 3 | 4 | 5 |", "|---|---|---|---|---|---|---|",
+         "| Piece | " + " | ".join(f"`{p_.replace('␣', sym)}`" for p_ in PIECES) + " |",
+         "| Token id | $x_0$ | $x_1$ | $x_2$ | $x_3$ | $x_4$ | $x_5$ |")
+    if name.startswith("Llama 3"):
+        para("Llama 3 also prepends its `<|begin_of_text|>` token, which would make $T = 7$; we leave it out to keep $T = 6$.")
     para("```python", 'ids = tokenizer.encode("The cat sat on the mat")   # 6 integers, each in [0, |V|)',
          "x = torch.tensor([ids])                          # shape (B, T) = (1, 6)", "```")
 
     # ------------------------------------------------------------ 2. embed
     para("#### Step 2. Token embedding")
-    para("Each id is replaced by a learned vector of $d_{\\text{model}}$ numbers. The vectors are trained so that geometry carries"
-         " meaning: tokens used in similar ways point in similar directions, so their dot product is large. Nothing is"
-         " computed at this step beyond a table lookup.")
+    para(f"Each id selects one row of {name}'s embedding matrix: a table lookup, nothing is computed.")
     emb_params = V * d if V and d else None
     para("**Algorithm 1 · Token embedding**",
          f"- Input: token ids $x \\in \\{{0, \\dots, \\lvert V\\rvert - 1\\}}^{{B \\times T}}$, here shape {shape(1, T)}.",
@@ -236,9 +239,8 @@ def walkthrough(F, m, sv):
          (f"- Scale: $E \\leftarrow \\sqrt{{d_{{\\text{{model}}}}}}\\, E = {f(math.sqrt(d), 1)}\\, E$, so the embeddings start at a size comparable to later layer outputs." if F["gemma"] and d else None),
          f"- Output: $E \\in \\mathbb{{R}}^{{B \\times T \\times d_{{\\text{{model}}}}}}$, shape {shape(1, T, d) if d else '$(1, 6, d_{\\text{model}})$'}: one vector per token.")
     out[:] = [x for x in out if x is not None]
-    para(f"Toy example with $d_{{\\text{{model}}}} = 4$: if row $x_1$ (`␣cat`) of $W_E$ is $[0.1,\\ -0.3,\\ 0.8,\\ 0.05]$ and row $x_2$ (`␣sat`) is"
-         f" $[0.0,\\ 0.5,\\ 0.1,\\ -0.2]$, those two rows are the vectors for *cat* and *sat*. Their dot product,"
-         f" $0.1 \\cdot 0 + (-0.3)(0.5) + 0.8 \\cdot 0.1 + 0.05(-0.2) = {f(0 - 0.15 + 0.08 - 0.01, 2)}$, is close to zero: in this toy space the two words are unrelated.")
+    para(f"Toy example with $d_{{\\text{{model}}}} = 4$: if row $x_1$ of $W_E$ is $[0.1,\\ -0.3,\\ 0.8,\\ 0.05]$, that row is the vector for *cat*;"
+         f" in {name} the same lookup returns ${D}$ numbers per token.")
     code = ["```python", f"tok_emb = nn.Embedding({V if exact else 'V'}, {d if d else 'd_model'})   # W_E: |V| x d_model" + ("" if exact else f", V ≈ {Vs}" if Vs else ""),
             f"h = tok_emb(x)                          # (B, T, d_model) = (1, 6, {d if d else 'd_model'})"]
     if F["gemma"]:
@@ -252,8 +254,6 @@ def walkthrough(F, m, sv):
 
     # ------------------------------------------------------------ 3. positions
     para("#### Step 3. Position information")
-    para("Attention compares every token with every other token and, on its own, has no idea of order: *The cat sat on the mat*"
-         " and *The mat sat on the cat* would contain the same set of vectors. Position has to be injected somewhere.")
     if F["learned_abs"]:
         ctx = sv(F, "ctx") or "1,024"
         tmax = int(str(ctx).replace(",", "")) if str(ctx).replace(",", "").isdigit() else None
@@ -267,7 +267,7 @@ def walkthrough(F, m, sv):
              " *cat* at position 4 would get a different vector. A position beyond $T_{\\max}$ has no row, which is what fixes the context length.")
         para("```python", f"pos_emb = nn.Embedding({tmax or 'T_max'}, {d if d else 'd_model'})      # W_P",
              "pos = torch.arange(T)                              # [0, 1, 2, 3, 4, 5]",
-             f"h = drop(tok_emb(x) + pos_emb(pos))                # (1, 6, {d if d else 'd_model'}), dropout p = {p_drop}", "```")
+             (f"h = drop(tok_emb(x) + pos_emb(pos))                # (1, 6, {d if d else 'd_model'}), dropout p = {p_drop}" if p_drop else f"h = tok_emb(x) + pos_emb(pos)                      # (1, 6, {d if d else 'd_model'})"), "```")
     elif not F["softmax_attn"]:
         para(f"{name} has no attention layers, so it needs no position signal: its recurrent layers read the tokens strictly in order"
              " and update a running state, so *cat* is processed after *The* and before *sat*. The order is built into the computation.")
@@ -281,13 +281,13 @@ def walkthrough(F, m, sv):
              " each query and key vector is rotated by an angle that grows with its position.",
              f"- Input: a query or key tensor of shape $(B, n_h, T, d_h)$" + (f" = {shape(1, nh, T, dh)}" if nh and dh else "") + ".",
              f"- Split each head vector into {('$' + str(pairs) + '$') if pairs else '$d_h/2$'} pairs of numbers $(x_{{2j}}, x_{{2j+1}})$.",
-             "- Pair $j$ has frequency $\\theta_j = b^{-2j/d_h}$, where $b$ is the RoPE base (10,000 in the original paper; long-context models use larger bases).",
+             "- Pair $j$ has frequency $\\theta_j = b^{-2j/d_h}$, where $b$ is the model's RoPE base (a hyperparameter not shown in the diagram).",
              "- Rotate pair $j$ of the token at position $t$ by the angle $t\\,\\theta_j$:")
         para("$$", "\\begin{pmatrix} x'_{2j} \\\\ x'_{2j+1} \\end{pmatrix} = \\begin{pmatrix} \\cos t\\theta_j & -\\sin t\\theta_j \\\\ \\sin t\\theta_j & \\cos t\\theta_j \\end{pmatrix} \\begin{pmatrix} x_{2j} \\\\ x_{2j+1} \\end{pmatrix}", "$$")
         if dh:
             mid, last = dh // 4, dh // 2 - 1
             th = [1.0, 10000 ** (-2 * mid / dh), 10000 ** (-2 * last / dh)]
-            para(f"Rotation angles (in radians) for our six tokens with $d_h = {dh}$ and $b = 10{{,}}000$, for the fastest, a middle and the slowest pair:")
+            para(f"Rotation angles (in radians) for our six tokens with $d_h = {dh}$, taking $b = 10{{,}}000$ for illustration, for the fastest, a middle and the slowest pair:")
             hdr = "| Token | $t$ | pair $j = 0$ ($\\theta = 1$) | pair $j = " + str(mid) + "$ ($\\theta = " + f(th[1], 4) + "$) | pair $j = " + str(last) + "$ ($\\theta = " + f"{th[2]:.1e}".replace("e-0", "\\times 10^{-").replace("e-", "\\times 10^{-") + "}" + "$) |"
             lines = [hdr, "|---|---|---|---|---|"]
             for t_, w in enumerate(["The", "cat", "sat", "on", "the", "mat"]):
@@ -304,7 +304,6 @@ def walkthrough(F, m, sv):
              "def rope(x):                                  # x: (B, n_h, T, d_h)",
              "    x1, x2 = x[..., 0::2], x[..., 1::2]       # the two halves of every pair",
              "    return torch.stack((x1 * cos - x2 * sin, x1 * sin + x2 * cos), dim=-1).flatten(-2)", "```")
-        para("(Libraries differ in how they form the pairs, interleaved as here or first half with second half; the two are equivalent up to a fixed permutation of the weights.)")
         if F["partial_rope"]:
             para(f"{name} rotates only part of each head (partial RoPE); the other dimensions carry no position and compare pure content.")
         if F["mla"]:
@@ -336,8 +335,6 @@ def walkthrough(F, m, sv):
     else:
         place, count = "Each sublayer reads a normalized copy of the residual stream (pre-norm); the stream itself is never normalized in place.", 2 * L + 1 if L else None
     para("#### Step 4. Normalization")
-    para("Sums of many vectors drift in size from layer to layer. A norm layer rescales each token vector to a standard size before"
-         " a sublayer reads it, which keeps activations and gradients in a range where training is stable.")
     para(f"**{name} uses {kind}.** {place}"
          + (f" Counting the final norm before the output layer, that is {count} norm layers, each with its own ${D}$ learned gains $\\gamma$"
             f" ({big(count * d)} parameters in total)." if count and d else ""))
@@ -375,14 +372,14 @@ def walkthrough(F, m, sv):
         kvh = nkv or nh
         g = nh // kvh if kvh else 1
         pq, pk, po = d * nh * dh if d else None, d * kvh * dh if d else None, nh * dh * d if d else None
-        para("This is the only step where tokens exchange information. Each token asks a question (query), advertises what it"
-             " contains (key) and offers content (value); a token's output is a weighted average of the values of the tokens whose keys match its query.")
         para(f"**Algorithm 4 · Causal {'grouped-query ' if 1 < kvh < nh else 'multi-query ' if kvh == 1 and nh > 1 else 'multi-head '}self-attention in {name}** (input: normalized $\\bar h$ of shape {shape(1, T, d)})",
              f"1. **Project.** $Q = \\bar h W_Q$, $K = \\bar h W_K$, $V = \\bar h W_V$ with $W_Q \\in \\mathbb{{R}}^{{{n(d)} \\times {n(nh * dh)}}}$ and"
              f" $W_K, W_V \\in \\mathbb{{R}}^{{{n(d)} \\times {n(kvh * dh)}}}$. Shapes: $Q$ {shape(1, T, nh * dh)}, $K$ and $V$ {shape(1, T, kvh * dh)}.",
              f"2. **Split into heads.** Reshape and transpose: $Q$ {shape(1, nh, T, dh)}, $K$ and $V$ {shape(1, kvh, T, dh)} (batch, heads, tokens, head width).",
              (f"3. **Position.** Apply RoPE (Step 3) to $Q$ and $K$" + (" after QK-Norm" if F["qknorm"] else "") + "; $V$ is not rotated.") if (F["rope"] or F["partial_rope"]) else
-             ("3. **Normalize.** Apply QK-Norm to every query and key head." if F["qknorm"] else "3. **Position.** No rotation here; the position signal is already in $\\bar h$ or comes from the mask."),
+             ("3. **Normalize.** Apply QK-Norm to every query and key head." if F["qknorm"] else ("3. **Position.** Nothing to do here: the learned position vectors were already added to $\\bar h$ in Step 3." if F["learned_abs"] else
+              "3. **Position.** The learned distance bias $b_i(t - s)$ is added to the scores in step 5." if F["relbias"] else
+              "3. **Position.** No position signal is applied; order comes only from the causal mask in step 6.")),
              (f"4. **Share key/value heads.** Each of the {kvh} KV heads serves {g} query heads, so $K$ and $V$ are repeated to {shape(1, nh, T, dh)}. Only the {kvh} distinct heads are stored in the KV cache." if g > 1 else
               "4. **Heads.** Every query head has its own key and value head."),
              f"5. **Scores.** $S = QK^{{\\top}} / \\sqrt{{d_h}}$ with $\\sqrt{{{dh}}} = {f(math.sqrt(dh), 2)}$: shape {shape(1, nh, T, T)}, one $6 \\times 6$ table per head."
@@ -407,9 +404,12 @@ def walkthrough(F, m, sv):
         if F["swa"]:
             wn = sv(F, "window")
             wt = n(wn) if isinstance(wn, int) else "w"
-            para(f"**Sliding window.** In {name}'s local layers the mask also hides keys more than ${wt}$ positions back:"
-                 f" $M_{{ts}} = -\\infty$ unless $t - {wt} < s \\le t$. Our 6 tokens all fit, so nothing changes here, but at position 10,000 a local layer sees only the last ${wt}$ tokens;"
-                 " the global layers still see everything, and their outputs carry distant information forward.")
+            tail = (f", but at the end of its {ctx_l}-token context a local layer still sees only the last ${wt}$ tokens;" if ctx_l
+                    else f", but once the text is longer than the window a local layer sees only the last ${wt}$ tokens;")
+            para(f"**Sliding window.** In {name}'s local layers the mask also hides keys more than ${wt}$ positions back"
+                 + (" (the diagram does not give the window size $w$)" if wt == "w" else "") + ":"
+                 f" $M_{{ts}} = -\\infty$ unless $t - {wt} < s \\le t$. Our 6 tokens all fit, so nothing changes here" + tail
+                 + " the global layers still see everything, and their outputs carry distant information forward.")
         if F["sink"]:
             para("**Attention sinks.** Each head has one extra learned logit that belongs to no token and joins the softmax denominator, so a head can send weight to it when no token is relevant (row weights then sum to less than 1 over the real tokens).")
         if F["gated_attn"]:
@@ -430,13 +430,11 @@ def walkthrough(F, m, sv):
                  "scores = scores.masked_fill(future, float('-inf'))         # causal mask M"]
         if F["swa"]:
             code.append(f"# local layers also mask keys older than the window: s <= t - {sv(F, 'window') or 'w'}")
-        code += [f"attn = drop(scores.softmax(dim=-1))                        # rows sum to 1; dropout p = {p_drop}",
+        code += [(f"attn = drop(scores.softmax(dim=-1))                        # rows sum to 1; dropout p = {p_drop}" if p_drop else "attn = scores.softmax(dim=-1)                              # rows sum to 1"),
                  f"o = (attn @ v).transpose(1, 2).reshape(B, T, {nh * dh})      # (1, 6, {nh * dh})",
-                 f"h = h + drop(o @ W_o)                                     # (1, 6, {d})", "```"]
+                 (f"h = h + drop(o @ W_o)                                     # (1, 6, {d})" if p_drop else f"h = h + o @ W_o                                           # (1, 6, {d})"), "```"]
         para(*code)
-        para("In practice the whole block is one fused kernel call, `F.scaled_dot_product_attention(q, k, v, is_causal=True)`, which computes the same thing without materializing the $T \\times T$ table.")
     elif F["softmax_attn"]:
-        para("Attention lets each token build its output as a weighted average of other tokens' value vectors, weighted by how well its query matches their keys.")
         if F["mla"]:
             para("**Algorithm 4 · Multi-head latent attention (MLA)**" + (f" with $n_h = {nh}$ heads" if nh else ""),
                  f"1. **Compress.** Each token's normalized vector, shape {shape(1, T, d) if d else '$(1, 6, d_{\\text{model}})$'}, is projected down to a small latent $c^{{KV}}_t$ of width $d_c${(" = " + n(sv(F, "mla_dc", True))) if sv(F, "mla_dc", True) else ""}. Only this latent (plus a narrow RoPE key of width $d_R$) is stored in the KV cache.",
@@ -463,7 +461,7 @@ def walkthrough(F, m, sv):
              + (" in the delta-rule variants the write first erases what was stored under $k_t$: $S_t = \\alpha_t S_{t-1}(I - \\beta_t k_t k_t^{\\top}) + \\beta_t k_t v_t^{\\top}$;" if (F["gdn"] or F["kda"] or F["deltaproduct"]) else ""),
              "3. read the output $o_t = S_t^{\\top} q_t$, gate it and project it back to $d_{\\text{model}}$.")
         para("For our sentence: *The* writes into an empty state, *cat* reads what *The* wrote and adds itself, and so on to *mat*."
-             " The state has the same size after 6 tokens as after 100,000, so these layers need no growing KV cache and cost the same per token at any context length.")
+             f" The state has the same size after 6 tokens as after {ctx_l + ' (the full context)' if ctx_l else 'a full context'}, so these layers need no growing KV cache.")
         ab = F.get("ratio_ab") or (F.get("ratio") or "").split(" ")[0] or None
         if F["softmax_attn"] and ab:
             a_, b_ = ab.split(":")
@@ -471,8 +469,7 @@ def walkthrough(F, m, sv):
 
     # ------------------------------------------------------------ 6. FFN
     para("#### Step 6. Feed-forward network")
-    para("After attention has mixed information across tokens, every token is transformed on its own by the same MLP:"
-         " tokens do not interact here. The MLP holds most of the model's parameters and is where much of its factual knowledge is stored.")
+    para(f"Each token goes through {name}'s feed-forward network on its own; tokens do not interact in this step.")
     if F["relu2"]:
         act, ex = "ReLU²", "Toy values: $\\mathrm{ReLU}(2)^2 = 4$, $\\mathrm{ReLU}(-2)^2 = 0$: negative inputs switch a unit off completely."
         gated = False
@@ -519,11 +516,11 @@ def walkthrough(F, m, sv):
         para("```python", f"W1 = nn.Linear({dd}, {fw or 'd_ff'}, bias=False)   # gate", f"W3 = nn.Linear({dd}, {fw or 'd_ff'}, bias=False)   # up",
              f"W2 = nn.Linear({fw or 'd_ff'}, {dd}, bias=False)   # down",
              f"y = W2({'F.gelu' if F['geglu'] else 'F.silu'}(W1(h_bar)) * W3(h_bar))       # (1, 6, {fw or 'd_ff'}) inside, (1, 6, {dd}) out",
-             f"h = h + drop(y)                                    # dropout p = {p_drop}", "```")
+             ("h = h + drop(y)                                    # dropout p = 0.1" if p_drop else "h = h + y"), "```")
     else:
         para("```python", f"up, down = nn.Linear({dd}, {fw or 'd_ff'}), nn.Linear({fw or 'd_ff'}, {dd})",
              f"y = down({'F.gelu' if act == 'GELU' else 'torch.relu'}(up(h_bar)){'**2' if act == 'ReLU²' else ''})      # (1, 6, {fw or 'd_ff'}) inside, (1, 6, {dd}) out",
-             f"h = h + drop(y)                                    # dropout p = {p_drop}", "```")
+             ("h = h + drop(y)                                    # dropout p = 0.1" if p_drop else "h = h + y"), "```")
     if F["moe"]:
         E, k, shd, de = sv(F, "E") or F.get("E"), sv(F, "k") or F.get("k"), sv(F, "shared"), sv(F, "dexp")
         nd = sv(F, "dense_first")
@@ -543,30 +540,28 @@ def walkthrough(F, m, sv):
             pe = 3 * d * de if gated else 2 * d * de
             act_e = k + (shd or 0)
             para(f"Cost in {name}: one expert has {big(pe)} parameters, so one MoE layer stores {big(E * pe)} in routed experts, but each token"
-                 f" runs only {act_e} expert{'s' if act_e > 1 else ''} ({big(act_e * pe)}). That gap is why an MoE model can be very large yet cheap per token.")
+                 f" runs only {act_e} expert{'s' if act_e > 1 else ''} ({big(act_e * pe)}).")
         para("```python", f"logits = router(h_bar)                          # (1, 6, {E or 'E'})",
              f"weights, idx = logits.softmax(-1).topk({k or 'k'}, dim=-1)   # (1, 6, {k or 'k'}) each",
              "weights = weights / weights.sum(-1, keepdim=True)",
              "y = sum(weights[..., j:j+1] * experts_apply(idx[..., j], h_bar) for j in range(weights.shape[-1]))"
              + ("\ny = y + shared_expert(h_bar)" if shd else ""), "h = h + y", "```")
 
-    # ------------------------------------------------------------ 7. dropout
-    para("#### Step 7. Dropout (training only)")
-    para("**Algorithm 6 · Dropout with rate $p$.** During training, draw a random keep-mask $\\mu_i \\sim \\mathrm{Bernoulli}(1 - p)$ for every number,"
-         " zero the dropped ones and divide the rest by $1 - p$: $y_i = \\mu_i x_i / (1 - p)$. The division keeps the expected value"
-         " $\\mathbb{E}[y_i] = x_i$, so nothing has to change at inference, where dropout is switched off ($y = x$).")
-    if gpt2:
-        para(f"{name} uses $p = 0.1$ at the three places marked `drop(...)` in the snippets above: on the embedding sum (Step 3),"
-             " on the attention weights (Step 5) and on each sublayer output just before the residual add (Steps 5 and 6).")
-    else:
-        para(f"The diagram shows no dropout, and large pretraining runs like {name}'s normally use $p = 0$: the model sees most of its"
-             " training text only once, so overfitting, the problem dropout addresses, is not the bottleneck. The `drop(...)` calls in the"
-             " snippets are therefore identities here; they mark where dropout would go (embedding sum, attention weights, sublayer outputs) if it were enabled, for example when fine-tuning on a small dataset.")
-    dv = [0.5, 1.0, -0.2, 0.8]
-    para(f"Worked example with $p = 0.25$: $x = {vec(dv)}$ and mask $\\mu = [1,\\ 0,\\ 1,\\ 1]$ give $y = {vec([v * k_ / 0.75 for v, k_ in zip(dv, [1, 0, 1, 1])])}$ (kept values × $1/0.75 = 1.333$).")
+    # ------------------------------------------------------------ 7. dropout (only if the model uses it)
+    step = 7
+    if p_drop:
+        para(f"#### Step {step}. Dropout (training only)")
+        para(f"**Algorithm 6 · Dropout with rate $p = {p_drop}$.** During training {name} draws a random keep-mask $\\mu_i \\sim \\mathrm{{Bernoulli}}(1 - p)$ for every number,"
+             " zeroes the dropped ones and divides the rest by $1 - p$: $y_i = \\mu_i x_i / (1 - p)$, which keeps $\\mathbb{E}[y_i] = x_i$; at inference $y = x$."
+             " It is applied at the three places marked `drop(...)` above: the embedding sum (Step 3), the attention weights (Step 5) and each sublayer output before the residual add (Steps 5 and 6).")
+        dv = [0.5, 1.0, -0.2, 0.8]
+        para(f"Worked example with $p = 0.1$: $x = {vec(dv)}$ and mask $\\mu = [1,\\ 0,\\ 1,\\ 1]$ give $y = {vec([v * k_ / 0.9 for v, k_ in zip(dv, [1, 0, 1, 1])])}$ (kept values × $1/0.9$).")
+        step += 1
 
     # ------------------------------------------------------------ 8. block + model
-    para("#### Step 8. Assembling the decoder block and the full model")
+    para(f"#### Step {step}. Assembling the decoder block and the full model")
+    s_blk = step
+    step += 1
     if sv(F, "ngpt", True):
         blk = ["h = l2norm(h + alpha_a * (l2norm(attn(h)) - h))   # nGPT: move along the unit sphere",
                "h = l2norm(h + alpha_f * (l2norm(ffn(h)) - h))"]
@@ -586,8 +581,7 @@ def walkthrough(F, m, sv):
          + (shape(1, T, d) if d else "$(1, 6, d_{\\text{model}})$") + " all the way through.")
     para("$$", "h^{(\\ell)} = h^{(\\ell-1)} + \\mathrm{Mix}\\big(\\mathrm{Norm}(h^{(\\ell-1)})\\big) \\;\\Rightarrow\\; h^{(\\ell)} \\leftarrow h^{(\\ell)} + \\mathrm{FFN}\\big(\\mathrm{Norm}(h^{(\\ell)})\\big), \\qquad \\ell = 1, \\dots, " + (str(L) if L else "L"), "$$")
     para("Here $h^{(\\ell)}$ is the residual stream after block $\\ell$ and $\\mathrm{Mix}$ is the token mixer."
-         " Worked example of one residual add: $[1.0,\\ 2.0,\\ -0.5,\\ 0.3] + [0.1,\\ -0.3,\\ 0.2,\\ 0.0] = [1.1,\\ 1.7,\\ -0.3,\\ 0.3]$."
-         " Each sublayer only nudges the stream, which keeps a direct path from the output back to the embeddings for gradients.")
+         " Worked example of one residual add: $[1.0,\\ 2.0,\\ -0.5,\\ 0.3] + [0.1,\\ -0.3,\\ 0.2,\\ 0.0] = [1.1,\\ 1.7,\\ -0.3,\\ 0.3]$.")
     cfg = [f"vocab_size={V if exact else repr('≈' + str(Vs)) if Vs else '?'}", f"d_model={d if d else '?'}", f"n_layers={L if L else '?'}"]
     if F["softmax_attn"]:
         cfg += [f"n_heads={nh if nh else '?'}"]
@@ -599,7 +593,7 @@ def walkthrough(F, m, sv):
         cfg.append(f"d_ff={ff}")
     if F["moe"]:
         cfg += [f"n_experts={sv(F, 'E') or F.get('E') or '?'}", f"top_k={sv(F, 'k') or F.get('k') or '?'}"]
-    cfg += [f"dropout={p_drop}", f"tie_embeddings={tied}"]
+    cfg += ([f"dropout={p_drop}"] if p_drop else []) + [f"tie_embeddings={tied}"]
     para("```python", "config = dict(", *[f"    {c}," for c in cfg], ")", "",
          "class DecoderBlock(nn.Module):", "    def forward(self, h):               # h: (B, T, d_model)",
          *["        " + b for b in blk], "        return h", "",
@@ -608,13 +602,13 @@ def walkthrough(F, m, sv):
          "    for block in blocks:                 # " + (f"{L} blocks" if L else "L blocks"),
          "        h = block(h)",
          "    h = final_norm(h)" if F["norm_name"] != "GeoNorm" and not sv(F, "ngpt", True) else "    pass                                 # no separate final norm",
-         "    return h @ W_U                       # Step 9: (B, T, |V|) logits", "```")
+         f"    return h @ W_U                       # Step {step}: (B, T, |V|) logits", "```")
 
     # ------------------------------------------------------------ 9. output
     z = [3.1, 2.0, 1.2]
-    p1, p7 = softmax(z), softmax(z, 0.7)
-    para("#### Step 9. Unembedding: from hidden state to the next token")
-    para("**Step 9.1 · Logits.** The final normalized hidden states are multiplied by the unembedding matrix"
+    p1 = softmax(z)
+    para(f"#### Step {step}. Unembedding: from hidden state to the next token")
+    para(f"**Step {step}.1 · Logits.** The final normalized hidden states are multiplied by the unembedding matrix"
          f" $W_U \\in \\mathbb{{R}}^{{d_{{\\text{{model}}}} \\times \\lvert V\\rvert}}$: $z = \\mathrm{{Norm}}(h^{{(L)}})\\, W_U$, shape "
          + (shape(1, T, V) if exact and d else "$(1, 6, \\lvert V\\rvert)$") + "."
          " Row $t$ scores every vocabulary entry as the token at position $t + 1$. Training uses all 6 rows at once; generation only needs the last row, the one for *mat*.")
@@ -626,24 +620,22 @@ def walkthrough(F, m, sv):
     cap = sv(F, "softcap", True)
     if cap:
         para(f"**Soft-capping.** The logits are squashed: $z \\leftarrow c \\tanh(z / c)$ with $c = {cap}$. A raw logit of 50 becomes ${f(cap * math.tanh(50 / cap), 1)}$; no logit can exceed {cap}.")
-    para("**Step 9.2 · Softmax with temperature.** $P(v) = e^{z_v/\\tau} / \\sum_u e^{z_u/\\tau}$. Temperature $\\tau < 1$ sharpens the distribution, $\\tau > 1$ flattens it,"
-         " $\\tau \\to 0$ becomes greedy.")
-    para(f"Worked example for the row of *mat*, three candidates: logits `.` = 3.1, `␣and` = 2.0, `␣today` = 1.2. At $\\tau = 1$:"
+    para(f"**Step {step}.2 · Probabilities.** A softmax over the {('$' + n(V) + '$') if exact else 'vocabulary-sized'} logits of the last row gives the next-token distribution, $P(v) = e^{{z_v}} / \\sum_u e^{{z_u}}$.")
+    para(f"Worked example for the row of *mat*, three candidates: logits `.` = 3.1, `{sym}and` = 2.0, `{sym}today` = 1.2."
          f" $e^{{3.1}} = {f(math.exp(3.1), 2)}$, $e^{{2.0}} = {f(math.exp(2.0), 2)}$, $e^{{1.2}} = {f(math.exp(1.2), 2)}$, sum ${f(sum(math.exp(v) for v in z), 2)}$,"
-         f" so $P = {vec(p1, 3)}$. At $\\tau = 0.7$: $P = {vec(p7, 3)}$, more peaked.")
-    para("**Step 9.3 · Select a token.** Greedy decoding takes $\\arg\\max_v P(v)$ (here `.`); sampling draws $v \\sim P$, usually after keeping only the"
-         " top-$k$ tokens or the smallest set whose probabilities add up to $p$ (top-$p$).")
-    para("**Step 9.4 · Decode.** The chosen id is turned back into bytes by undoing the BPE merges (Step 1) and appended to the text."
-         " The new token is appended to $x$ and the model runs again for the next one; keys and values of earlier tokens are cached, so each new step only processes one token.")
-    para(f"**Training loss.** The target for position $t$ is the real token $x_{{t+1}}$. If the model gave `.` probability ${f(p1[0], 3)}$, that position's loss is"
-         f" $-\\ln {f(p1[0], 3)} = {f(-math.log(round(p1[0], 3)), 3)}$. The loss is averaged over all positions and all training text, and backpropagation adjusts every weight above to lower it.")
+         f" so $P = {vec(p1, 3)}$.")
+    dec = ("undoing the BPE merges of Step 1 (each id expands into its pair until only bytes remain, then UTF-8), so $258 \\to (32, 257) \\to (32, 256, 116) \\to (32, 99, 97, 116) =$ `␣cat`" if scheme == "BPE" else
+           "looking up its piece and turning `▁` back into a space" if sp else "mapping it back to its text piece")
+    carry = ("the keys and values of earlier tokens stay in the KV cache, so each new step processes only the new token" if F["softmax_attn"] and not linear else
+             "the recurrent layers carry their state forward and the attention layers keep their KV cache, so each new step processes only the new token" if linear and F["softmax_attn"] else
+             "the recurrent state is carried forward, so each new step processes only the new token")
+    para(f"**Step {step}.3 · Decode and continue.** The chosen id is turned back into text by {dec}. It is appended to the input and {name} runs again; {carry}.")
     if F["mtp"]:
-        para("**Multi-token prediction.** An extra head also predicts the token after next during training (a denser signal); at inference it drafts tokens that the main model verifies in one pass.")
+        para(f"**Multi-token prediction.** {name} has an extra head that also predicts the token after next during training; at inference it drafts tokens that the main model verifies in one pass.")
     para("```python", f"logits = final_norm(h) @ W_U                # (1, 6, {V if exact else '|V|'})",
          *([f"logits = {cap} * torch.tanh(logits / {cap})      # soft-cap"] if cap else []),
-         "probs = (logits[:, -1] / temperature).softmax(-1)   # next-token distribution after 'mat'",
-         "next_id = torch.multinomial(probs, 1)        # or probs.argmax(-1) for greedy",
-         "loss = F.cross_entropy(logits[:, :-1].flatten(0, 1), x[:, 1:].flatten())   # training", "```")
+         "probs = logits[:, -1].softmax(-1)            # next-token distribution after 'mat'", "```")
+    step += 1
 
     # ------------------------------------------------------------ 10. model card
     tot, act = params_from_scale(facts.get("Scale"))
@@ -655,12 +647,12 @@ def walkthrough(F, m, sv):
                      + f"; stored in bf16 (2 bytes each) that is about {gib(tot * 2)}.")
     if el:
         lines.append(f"- **KV cache:** {n(el).replace('{,}', ',')} numbers per token over all layers ({el * 2 / 1024:,.1f} KiB in bf16); our 6 tokens use {n(6 * el).replace('{,}', ',')} numbers,"
-                     f" and a full context of 100,000 tokens would use {gib(el * 2 * 100000)}.")
+                     + (f" and its full {ctx_l}-token context would use {gib(el * 2 * ctx_n)}." if ctx_n else "."))
     if act and D_tok:
         c = 6 * act * D_tok
         mant, ex = f"{c:.2e}".split("e")
-        lines.append(f"- **Training compute:** with the rule of thumb $C \\approx 6ND$ (about 6 floating-point operations per parameter per training token: 2 forward, 4 backward),"
+        lines.append(f"- **Training compute:** using $C \\approx 6ND$ (about 6 floating-point operations per parameter per training token: 2 forward, 4 backward),"
                      f" $N = {big(act)}$ {'active ' if act != tot else ''}parameters and $D = {big(D_tok)}$ tokens give $C \\approx {mant} \\times 10^{{{int(ex)}}}$ FLOPs. This is an estimate, not a reported figure.")
     if lines:
-        para("#### Step 10. Model card arithmetic", *lines)
+        para(f"#### Step {step}. Model card arithmetic", *lines)
     return out

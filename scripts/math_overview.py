@@ -485,7 +485,7 @@ def attention_mods(f):
                      r"\tilde k_j = \sum_{s \in \text{block } j} \alpha_s\, k_s,\quad \tilde v_j = \sum_{s \in \text{block } j} \alpha_s\, v_s,\qquad o_t = \mathrm{Attn}\big(q_t,\; \{\tilde k_j,\tilde v_j\}_{j} \cup \{k_s, v_s\}_{t-w<s\le t}\big)")
     if f["sparse"]:
         topk, hi = sv(f, "dsa_topk", True), sv(f, "dsa_heads", True)
-        sel = (f"the $k = {tex(topk)}$ best-scoring positions" if topk else "the $k$ best-scoring positions (typically 2,048)")
+        sel = (f"the $k = {tex(topk)}$ best-scoring positions" if topk else "the $k$ best-scoring positions")
         if hi:
             sel += f", with $H_I = {hi}$ indexer heads"
         out += block("Sparse attention (indexer + top-k)",
@@ -783,12 +783,12 @@ def schedule(f):
 
 def output(f):
     N = "LN" if f["layernorm"] else (f["norm_name"] if f["norm_name"] == "GatedNorm" else "RMSNorm")
-    prose = "The final normalized hidden state is projected to vocabulary logits, then sampled with temperature $\\tau$:"
+    prose = "The final normalized hidden state is projected to vocabulary logits, and a softmax turns them into next-token probabilities:"
     if f["tied"] or f["gpt2"]:
         prose = "The embedding is tied, so $W_U = W_E^{\\top}$. " + prose
     elif "tied" in (f.get("s") or {}) and not f["tied"]:
         prose = "The output matrix $W_U$ is a separate (untied) parameter. " + prose
-    eqs = [rf"z = \mathrm{{{N}}}\big(h^{{(L)}}_t\big)\, W_U \in \mathbb{{R}}^{{|V|}},\qquad P(x_{{t+1}} = v \mid x_{{\le t}}) = \frac{{e^{{z_v/\tau}}}}{{\sum_{{u}} e^{{z_u/\tau}}}}"]
+    eqs = [rf"z = \mathrm{{{N}}}\big(h^{{(L)}}_t\big)\, W_U \in \mathbb{{R}}^{{|V|}},\qquad P(x_{{t+1}} = v \mid x_{{\le t}}) = \frac{{e^{{z_v}}}}{{\sum_{{u}} e^{{z_u}}}}"]
     out = block("7. Unembedding and next-token probability", prose, *eqs)
     cap = sv(f, "softcap", True)
     if cap:
@@ -816,11 +816,6 @@ def render(m, spec=None):
          f"Notation follows [Inside the Transformer]({REF}). $h^{{(\\ell)}} \\in \\mathbb{{R}}^{{T\\times d_{{\\text{{model}}}}}}$ is the residual stream"
          " after layer $\\ell$, $\\bar h$ its normalized copy, $n_h$ the number of query heads, $n_{kv}$ the number of key/value heads,"
          " $d_h$ the head width, and $|V|$ the vocabulary size." + ctx, ""]
-    L += ["**How to read this overview.** Each numbered section follows one stage of the forward pass, in the order a token"
-          " meets it. Under each group of equations, a *where* list names every symbol the first time it appears, and a"
-          " *Why this design* note explains what problem the component solves. The flowchart redraws the"
-          " architecture diagram as the path a token takes through the model, and the step-by-step walkthrough follows"
-          " one sentence from raw text to next-token probabilities with this model's real sizes.", ""]
     L += spec_table(f)
     L += ["### Layer flow (from the diagram)", "",
           "Solid arrows are the main data path; dotted arrows are residual (skip) connections or side paths.", "",
@@ -845,7 +840,10 @@ def render(m, spec=None):
     L += schedule(f)
     L += output(f)
     L += [END]
-    return "\n".join(annotate(L))
+    ctx = dict(nh=sv(f, "h") or f.get("n_h"), nkv=sv(f, "kv") or f.get("n_kv"), w=sv(f, "window"),
+               ratio=f.get("ratio_ab") or ((f.get("ratio") or "").split(" ")[0] or None),
+               E=sv(f, "E") or f.get("E"), k=sv(f, "k") or f.get("k"), shared=sv(f, "shared"), name=m["name"])
+    return "\n".join(annotate(L, ctx))
 
 
 def insert(readme, section):

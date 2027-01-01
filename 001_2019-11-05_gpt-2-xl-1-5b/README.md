@@ -34,8 +34,6 @@
 
 Notation follows [Inside the Transformer](https://factity.github.io/safe-ai/interp_test). $h^{(\ell)} \in \mathbb{R}^{T\times d_{\text{model}}}$ is the residual stream after layer $\ell$, $\bar h$ its normalized copy, $n_h$ the number of query heads, $n_{kv}$ the number of key/value heads, $d_h$ the head width, and $|V|$ the vocabulary size. The numbers below are read off this model's architecture diagram.
 
-**How to read this overview.** Each numbered section follows one stage of the forward pass, in the order a token meets it. Under each group of equations, a *where* list names every symbol the first time it appears, and a *Why this design* note explains what problem the component solves. The flowchart redraws the architecture diagram as the path a token takes through the model, and the step-by-step walkthrough follows one sentence from raw text to next-token probabilities with this model's real sizes.
-
 | Quantity | Value |
 |---|---|
 | $d_{\text{model}}$ (embedding width) | 1,600 |
@@ -84,7 +82,7 @@ flowchart TB
 
 ### Step-by-step walkthrough: one sentence through GPT-2 XL (1.5B)
 
-This walkthrough follows *The cat sat on the mat* through GPT-2 XL (1.5B) from raw text to a next-token probability, one operation at a time. Each step gives the algorithm, the tensor shape after every operation (with this model's real sizes), a short PyTorch snippet that does the same thing, and a small worked example. The toy vectors are made up and kept to 4 numbers so you can check them by hand; every size and count is this model's own.
+*The cat sat on the mat* through GPT-2 XL (1.5B), one operation at a time: each step gives GPT-2 XL (1.5B)'s algorithm, the tensor shape after every operation with its real sizes, a PyTorch snippet, and a small worked example. Toy vectors are made up and kept to 4 numbers so they can be checked by hand; every size and count is this model's own.
 
 **Dimensions used below**
 | Symbol | Meaning | Value in GPT-2 XL (1.5B) |
@@ -99,20 +97,18 @@ This walkthrough follows *The cat sat on the mat* through GPT-2 XL (1.5B) from r
 | $d_h$ | width of one attention head | 64 (from the KV-cache size) |
 | $d_{ff}$ | hidden width of the dense feed-forward network | 6,400 |
 
-#### Step 1. Tokenize the text (byte-pair encoding)
+#### Step 1. Tokenize the text
 
-A network can only multiply numbers, so the text first becomes a list of integers. Two extremes don't work well: one id per *word* needs millions of ids and still fails on new words, while one id per *byte* needs only 256 ids but makes every sentence 3 to 4 times longer, and attention cost grows with the square of the length. Subword tokenizers sit in between: common words are one token, rare words are split into a few pieces, and any string can still be written, because single bytes remain in the vocabulary.
+**Tokenizer:** GPT-2's byte-level BPE tokenizer: 256 byte tokens, 50,000 learned merges and one `<|endoftext|>` token, 50,257 in total.
 
-**Tokenizer of GPT-2 XL (1.5B):** GPT-2's byte-level BPE tokenizer: 256 byte tokens, 50,000 learned merges and one `<|endoftext|>` token, 50,257 in total.
+**How its vocabulary was built (byte-level BPE, done once before training):**
 
-**Training the merges (done once, before the model is trained).** Byte-level BPE learns its vocabulary from a large text sample:
+1. The training text is pre-split with a regular expression into chunks $c_1, c_2, \dots$ (words with their leading space, numbers, punctuation).
+2. Each chunk is written as UTF-8 bytes $b = (b_1, \dots, b_l)$, $b_i \in \{0, \dots, 255\}$; the starting vocabulary is $V_0 = \{0, \dots, 255\}$.
+3. For $k = 1, \dots, N$: the most frequent adjacent pair $(p_k, q_k) = \arg\max_{(p,q)} \mathrm{freq}(p, q)$ gets the new id $r_k = 255 + k$, is added to the vocabulary ($V_k = V_{k-1} \cup \{r_k\}$) and is replaced everywhere by $r_k$.
+4. $N = 50{,}000$ merges plus one special token give $\lvert V\rvert = 50{,}257$. The ordered merge list $\mathcal{M} = ((p_1, q_1) \to r_1, \dots)$ is the tokenizer.
 
-1. Pre-split the text with a regular expression into chunks $c_1, c_2, \dots$ (words with their leading space, numbers, punctuation), so merges never cross a word boundary.
-2. Write each chunk as UTF-8 bytes $b = (b_1, \dots, b_l)$ with $b_i \in \{0, \dots, 255\}$. The starting vocabulary is the 256 bytes, $V_0 = \{0, \dots, 255\}$.
-3. For $k = 1, 2, \dots, N$: count every adjacent pair of ids in the whole sample, take the most frequent pair $(p_k, q_k) = \arg\max_{(p,q)} \mathrm{freq}(p, q)$, give it a new id $r_k = 255 + k$, add it to the vocabulary ($V_k = V_{k-1} \cup \{r_k\}$) and replace every occurrence of the pair by $r_k$.
-4. Stop after $N$ merges. With $\lvert V\rvert = 50{,}257$, $N$ is about 50{,}001 minus the special tokens. The ordered merge list $\mathcal{M} = ((p_1, q_1) \to r_1, \dots)$ *is* the tokenizer.
-
-**Encoding our sentence.** The 22 characters of *The cat sat on the mat* are 22 bytes (all ASCII): `T`=84, `h`=104, `e`=101, `␣`=32, `c`=99, `a`=97, `t`=116, `s`=115, `o`=111, `n`=110, `m`=109. After pre-splitting into `The`, `␣cat`, `␣sat`, `␣on`, `␣the`, `␣mat`, the merges are applied to each chunk in the order they were learned. With a toy merge list $(99, 97) \to 256$, $(256, 116) \to 257$, $(32, 257) \to 258$, the chunk `␣cat` goes:
+**Encoding our sentence.** Its 22 characters are 22 bytes: `T`=84, `h`=104, `e`=101, `␣`=32, `c`=99, `a`=97, `t`=116, `s`=115, `o`=111, `n`=110, `m`=109. The pre-split gives `The`, `␣cat`, `␣sat`, `␣on`, `␣the`, `␣mat`, and the merges are applied to each chunk in the order they were learned. With a toy merge list $(99, 97) \to 256$, $(256, 116) \to 257$, $(32, 257) \to 258$ (the real list reaches the same result with other ids), `␣cat` goes:
 
 | Step | Merge applied | Sequence |
 |---|---|---|
@@ -121,25 +117,12 @@ A network can only multiply numbers, so the text first becomes a list of integer
 | 2 | $(256, 116) \to 257$ | $[32,\ 257]$ (`␣` `cat`) |
 | 3 | $(32, 257) \to 258$ | $[258]$ (`␣cat`) |
 
-The real tokenizer learned these merges at other positions in its list, so the real id of `␣cat` is a different number, but the procedure is exactly this. Every word in our sentence is common, so each chunk collapses to a single token: 22 bytes become $T = 6$ tokens, about 3.7 bytes per token, which is typical for English.
+Every word of the sentence is in the vocabulary as a single piece, so the 22 bytes become $T = 6$ tokens:
 
 | Position $t$ | 0 | 1 | 2 | 3 | 4 | 5 |
 |---|---|---|---|---|---|---|
 | Piece | `The` | `␣cat` | `␣sat` | `␣on` | `␣the` | `␣mat` |
 | Token id | $x_0$ | $x_1$ | $x_2$ | $x_3$ | $x_4$ | $x_5$ |
-
-`The` and `␣the` are different tokens (capital letter, leading space). A rare word such as *tokenization* would end as two or three pieces, for example `token` + `ization`. Many models also prepend a beginning-of-sequence token, which would make $T = 7$; we keep $T = 6$.
-
-**Decoding** runs the merges backwards: each id $r_k$ expands into its pair $(p_k, q_k)$, recursively, until only bytes remain; the bytes are then read as UTF-8. So $258 \to (32, 257) \to (32, 256, 116) \to (32, 99, 97, 116) \to$ `␣cat`. Encoding and then decoding always gives back the original text.
-
-| Scheme | How it works | Used by |
-|---|---|---|
-| Byte-level BPE | Start from the 256 bytes, repeatedly merge the most frequent adjacent pair | GPT-2/3/4, Llama 3, Qwen, DeepSeek, most current LLMs |
-| WordPiece | Like BPE, but merges the pair that most increases the likelihood of the training text | BERT |
-| Unigram LM | Start from a large piece set and prune the pieces whose removal hurts likelihood least | T5, ALBERT (via SentencePiece) |
-| SentencePiece | A library that runs BPE or Unigram directly on raw text, writing spaces as `▁` | Gemma, Llama 1/2, T5 |
-
-GPT-2 XL (1.5B) uses **BPE**. In code, tokenization is one call, and the result is a $(B, T)$ tensor of integers:
 
 ```python
 ids = tokenizer.encode("The cat sat on the mat")   # 6 integers, each in [0, |V|)
@@ -148,7 +131,7 @@ x = torch.tensor([ids])                          # shape (B, T) = (1, 6)
 
 #### Step 2. Token embedding
 
-Each id is replaced by a learned vector of $d_{\text{model}}$ numbers. The vectors are trained so that geometry carries meaning: tokens used in similar ways point in similar directions, so their dot product is large. Nothing is computed at this step beyond a table lookup.
+Each id selects one row of GPT-2 XL (1.5B)'s embedding matrix: a table lookup, nothing is computed.
 
 **Algorithm 1 · Token embedding**
 - Input: token ids $x \in \{0, \dots, \lvert V\rvert - 1\}^{B \times T}$, here shape $(1,\ 6)$.
@@ -156,7 +139,7 @@ Each id is replaced by a learned vector of $d_{\text{model}}$ numbers. The vecto
 - Lookup: $E_{b,t,:} = W_E[x_{b,t}, :]$ for every batch index $b$ and position $t$.
 - Output: $E \in \mathbb{R}^{B \times T \times d_{\text{model}}}$, shape $(1,\ 6,\ 1{,}600)$: one vector per token.
 
-Toy example with $d_{\text{model}} = 4$: if row $x_1$ (`␣cat`) of $W_E$ is $[0.1,\ -0.3,\ 0.8,\ 0.05]$ and row $x_2$ (`␣sat`) is $[0.0,\ 0.5,\ 0.1,\ -0.2]$, those two rows are the vectors for *cat* and *sat*. Their dot product, $0.1 \cdot 0 + (-0.3)(0.5) + 0.8 \cdot 0.1 + 0.05(-0.2) = -0.08$, is close to zero: in this toy space the two words are unrelated.
+Toy example with $d_{\text{model}} = 4$: if row $x_1$ of $W_E$ is $[0.1,\ -0.3,\ 0.8,\ 0.05]$, that row is the vector for *cat*; in GPT-2 XL (1.5B) the same lookup returns $1{,}600$ numbers per token.
 
 ```python
 tok_emb = nn.Embedding(50257, 1600)   # W_E: |V| x d_model
@@ -164,8 +147,6 @@ h = tok_emb(x)                          # (B, T, d_model) = (1, 6, 1600)
 ```
 
 #### Step 3. Position information
-
-Attention compares every token with every other token and, on its own, has no idea of order: *The cat sat on the mat* and *The mat sat on the cat* would contain the same set of vectors. Position has to be injected somewhere.
 
 **Algorithm 2 · Learned absolute position embedding**
 - Parameter: a second table $W_P \in \mathbb{R}^{T_{\max} \times d_{\text{model}}}$ with one row per position, $T_{\max} = 1,024$: $1{,}024 \times 1{,}600$ = 1.64M numbers.
@@ -182,8 +163,6 @@ h = drop(tok_emb(x) + pos_emb(pos))                # (1, 6, 1600), dropout p = 0
 ```
 
 #### Step 4. Normalization
-
-Sums of many vectors drift in size from layer to layer. A norm layer rescales each token vector to a standard size before a sublayer reads it, which keeps activations and gradients in a range where training is stable.
 
 **GPT-2 XL (1.5B) uses LayerNorm.** Each sublayer reads a normalized copy of the residual stream (pre-norm); the stream itself is never normalized in place. Counting the final norm before the output layer, that is 97 norm layers, each with its own $1{,}600$ learned gains $\gamma$ (155.2k parameters in total).
 
@@ -202,12 +181,10 @@ y = ln(x)                               # (B, T, d_model) -> (B, T, d_model)
 
 #### Step 5. Mixing information across tokens
 
-This is the only step where tokens exchange information. Each token asks a question (query), advertises what it contains (key) and offers content (value); a token's output is a weighted average of the values of the tokens whose keys match its query.
-
 **Algorithm 4 · Causal multi-head self-attention in GPT-2 XL (1.5B)** (input: normalized $\bar h$ of shape $(1,\ 6,\ 1{,}600)$)
 1. **Project.** $Q = \bar h W_Q$, $K = \bar h W_K$, $V = \bar h W_V$ with $W_Q \in \mathbb{R}^{1{,}600 \times 1{,}600}$ and $W_K, W_V \in \mathbb{R}^{1{,}600 \times 1{,}600}$. Shapes: $Q$ $(1,\ 6,\ 1{,}600)$, $K$ and $V$ $(1,\ 6,\ 1{,}600)$.
 2. **Split into heads.** Reshape and transpose: $Q$ $(1,\ 25,\ 6,\ 64)$, $K$ and $V$ $(1,\ 25,\ 6,\ 64)$ (batch, heads, tokens, head width).
-3. **Position.** No rotation here; the position signal is already in $\bar h$ or comes from the mask.
+3. **Position.** Nothing to do here: the learned position vectors were already added to $\bar h$ in Step 3.
 4. **Heads.** Every query head has its own key and value head.
 5. **Scores.** $S = QK^{\top} / \sqrt{d_h}$ with $\sqrt{64} = 8$: shape $(1,\ 25,\ 6,\ 6)$, one $6 \times 6$ table per head. Dividing by $\sqrt{d_h}$ keeps the scores near unit scale; without it they grow with $d_h$ and the softmax would put almost all weight on one token.
 6. **Causal mask.** Add $M$ with $M_{ts} = 0$ if $s \le t$ and $-\infty$ if $s > t$, so no token can see the future (table below).
@@ -243,11 +220,9 @@ o = (attn @ v).transpose(1, 2).reshape(B, T, 1600)      # (1, 6, 1600)
 h = h + drop(o @ W_o)                                     # (1, 6, 1600)
 ```
 
-In practice the whole block is one fused kernel call, `F.scaled_dot_product_attention(q, k, v, is_causal=True)`, which computes the same thing without materializing the $T \times T$ table.
-
 #### Step 6. Feed-forward network
 
-After attention has mixed information across tokens, every token is transformed on its own by the same MLP: tokens do not interact here. The MLP holds most of the model's parameters and is where much of its factual knowledge is stored.
+Each token goes through GPT-2 XL (1.5B)'s feed-forward network on its own; tokens do not interact in this step.
 
 **Algorithm 5 · GELU feed-forward** (input $\bar h$, shape $(1,\ 6,\ 1{,}600)$)
 1. Up projection: $u = \bar h W_1 + b_1$, shape $(1,\ 6,\ 6{,}400)$ (4 × wider).
@@ -267,11 +242,9 @@ h = h + drop(y)                                    # dropout p = 0.1
 
 #### Step 7. Dropout (training only)
 
-**Algorithm 6 · Dropout with rate $p$.** During training, draw a random keep-mask $\mu_i \sim \mathrm{Bernoulli}(1 - p)$ for every number, zero the dropped ones and divide the rest by $1 - p$: $y_i = \mu_i x_i / (1 - p)$. The division keeps the expected value $\mathbb{E}[y_i] = x_i$, so nothing has to change at inference, where dropout is switched off ($y = x$).
+**Algorithm 6 · Dropout with rate $p = 0.1$.** During training GPT-2 XL (1.5B) draws a random keep-mask $\mu_i \sim \mathrm{Bernoulli}(1 - p)$ for every number, zeroes the dropped ones and divides the rest by $1 - p$: $y_i = \mu_i x_i / (1 - p)$, which keeps $\mathbb{E}[y_i] = x_i$; at inference $y = x$. It is applied at the three places marked `drop(...)` above: the embedding sum (Step 3), the attention weights (Step 5) and each sublayer output before the residual add (Steps 5 and 6).
 
-GPT-2 XL (1.5B) uses $p = 0.1$ at the three places marked `drop(...)` in the snippets above: on the embedding sum (Step 3), on the attention weights (Step 5) and on each sublayer output just before the residual add (Steps 5 and 6).
-
-Worked example with $p = 0.25$: $x = [0.5,\ 1,\ -0.2,\ 0.8]$ and mask $\mu = [1,\ 0,\ 1,\ 1]$ give $y = [0.667,\ 0,\ -0.267,\ 1.067]$ (kept values × $1/0.75 = 1.333$).
+Worked example with $p = 0.1$: $x = [0.5,\ 1,\ -0.2,\ 0.8]$ and mask $\mu = [1,\ 0,\ 1,\ 1]$ give $y = [0.556,\ 0,\ -0.222,\ 0.889]$ (kept values × $1/0.9$).
 
 #### Step 8. Assembling the decoder block and the full model
 
@@ -281,7 +254,7 @@ $$
 h^{(\ell)} = h^{(\ell-1)} + \mathrm{Mix}\big(\mathrm{Norm}(h^{(\ell-1)})\big) \;\Rightarrow\; h^{(\ell)} \leftarrow h^{(\ell)} + \mathrm{FFN}\big(\mathrm{Norm}(h^{(\ell)})\big), \qquad \ell = 1, \dots, 48
 $$
 
-Here $h^{(\ell)}$ is the residual stream after block $\ell$ and $\mathrm{Mix}$ is the token mixer. Worked example of one residual add: $[1.0,\ 2.0,\ -0.5,\ 0.3] + [0.1,\ -0.3,\ 0.2,\ 0.0] = [1.1,\ 1.7,\ -0.3,\ 0.3]$. Each sublayer only nudges the stream, which keeps a direct path from the output back to the embeddings for gradients.
+Here $h^{(\ell)}$ is the residual stream after block $\ell$ and $\mathrm{Mix}$ is the token mixer. Worked example of one residual add: $[1.0,\ 2.0,\ -0.5,\ 0.3] + [0.1,\ -0.3,\ 0.2,\ 0.0] = [1.1,\ 1.7,\ -0.3,\ 0.3]$.
 
 ```python
 config = dict(
@@ -316,26 +289,20 @@ def model(x):                            # x: (B, T) token ids
 
 **Weight tying.** GPT-2 XL (1.5B) reuses the embedding matrix: $W_U = W_E^{\top}$. The same vector that *represents* a token on the way in *detects* it on the way out, and the model saves 80.41M parameters.
 
-**Step 9.2 · Softmax with temperature.** $P(v) = e^{z_v/\tau} / \sum_u e^{z_u/\tau}$. Temperature $\tau < 1$ sharpens the distribution, $\tau > 1$ flattens it, $\tau \to 0$ becomes greedy.
+**Step 9.2 · Probabilities.** A softmax over the $50{,}257$ logits of the last row gives the next-token distribution, $P(v) = e^{z_v} / \sum_u e^{z_u}$.
 
-Worked example for the row of *mat*, three candidates: logits `.` = 3.1, `␣and` = 2.0, `␣today` = 1.2. At $\tau = 1$: $e^{3.1} = 22.2$, $e^{2.0} = 7.39$, $e^{1.2} = 3.32$, sum $32.91$, so $P = [0.675,\ 0.225,\ 0.101]$. At $\tau = 0.7$: $P = [0.785,\ 0.163,\ 0.052]$, more peaked.
+Worked example for the row of *mat*, three candidates: logits `.` = 3.1, `␣and` = 2.0, `␣today` = 1.2. $e^{3.1} = 22.2$, $e^{2.0} = 7.39$, $e^{1.2} = 3.32$, sum $32.91$, so $P = [0.675,\ 0.225,\ 0.101]$.
 
-**Step 9.3 · Select a token.** Greedy decoding takes $\arg\max_v P(v)$ (here `.`); sampling draws $v \sim P$, usually after keeping only the top-$k$ tokens or the smallest set whose probabilities add up to $p$ (top-$p$).
-
-**Step 9.4 · Decode.** The chosen id is turned back into bytes by undoing the BPE merges (Step 1) and appended to the text. The new token is appended to $x$ and the model runs again for the next one; keys and values of earlier tokens are cached, so each new step only processes one token.
-
-**Training loss.** The target for position $t$ is the real token $x_{t+1}$. If the model gave `.` probability $0.675$, that position's loss is $-\ln 0.675 = 0.393$. The loss is averaged over all positions and all training text, and backpropagation adjusts every weight above to lower it.
+**Step 9.3 · Decode and continue.** The chosen id is turned back into text by undoing the BPE merges of Step 1 (each id expands into its pair until only bytes remain, then UTF-8), so $258 \to (32, 257) \to (32, 256, 116) \to (32, 99, 97, 116) =$ `␣cat`. It is appended to the input and GPT-2 XL (1.5B) runs again; the keys and values of earlier tokens stay in the KV cache, so each new step processes only the new token.
 
 ```python
 logits = final_norm(h) @ W_U                # (1, 6, 50257)
-probs = (logits[:, -1] / temperature).softmax(-1)   # next-token distribution after 'mat'
-next_id = torch.multinomial(probs, 1)        # or probs.argmax(-1) for greedy
-loss = F.cross_entropy(logits[:, :-1].flatten(0, 1), x[:, 1:].flatten())   # training
+probs = logits[:, -1].softmax(-1)            # next-token distribution after 'mat'
 ```
 
 #### Step 10. Model card arithmetic
 - **Weights:** 1.5B parameters; stored in bf16 (2 bytes each) that is about 2.8 GiB.
-- **KV cache:** 153,600 numbers per token over all layers (300.0 KiB in bf16); our 6 tokens use 921,600 numbers, and a full context of 100,000 tokens would use 28.6 GiB.
+- **KV cache:** 153,600 numbers per token over all layers (300.0 KiB in bf16); our 6 tokens use 921,600 numbers, and its full 1,024-token context would use 300.0 MiB.
 
 ### 1. Token embedding
 
@@ -419,7 +386,7 @@ where
 - $n_h$: number of query heads
 - $W^O$: output projection that maps the concatenated heads back to $d_{\text{model}}$
 
-**Why this design:** Several heads let the layer look for several relations at once (syntax, coreference, copying), each in its own $d_h$-wide subspace.
+**Why this design:** 25 heads let each layer track several relations at once (syntax, coreference, copying), each in its own $d_h$-wide subspace, and every head keeps its own keys and values.
 
 ### 4. Feed-forward: GELU MLP
 
@@ -485,10 +452,10 @@ where
 
 ### 7. Unembedding and next-token probability
 
-The embedding is tied, so $W_U = W_E^{\top}$. The final normalized hidden state is projected to vocabulary logits, then sampled with temperature $\tau$:
+The embedding is tied, so $W_U = W_E^{\top}$. The final normalized hidden state is projected to vocabulary logits, and a softmax turns them into next-token probabilities:
 
 $$
-z = \mathrm{LN}\big(h^{(L)}_t\big)\, W_U \in \mathbb{R}^{|V|},\qquad P(x_{t+1} = v \mid x_{\le t}) = \frac{e^{z_v/\tau}}{\sum_{u} e^{z_u/\tau}}
+z = \mathrm{LN}\big(h^{(L)}_t\big)\, W_U \in \mathbb{R}^{|V|},\qquad P(x_{t+1} = v \mid x_{\le t}) = \frac{e^{z_v}}{\sum_{u} e^{z_u}}
 $$
 
 where
@@ -498,9 +465,8 @@ where
 - $P(x_{t+1} = v)$: probability of the next token
 - $|V|$: vocabulary size
 - $v$: a vocabulary entry
-- $e$: Euler's number (base of the natural exponential)
 - $u$: summation index over the vocabulary
-- $\tau$: sampling temperature (lower is more deterministic)
+- $e$: Euler's number (base of the natural exponential)
 
 Training minimizes next-token cross-entropy, $\mathcal{L} = -\frac{1}{T}\sum_t \log P(x_{t+1}\mid x_{\le t})$.
 

@@ -35,8 +35,6 @@
 
 Notation follows [Inside the Transformer](https://factity.github.io/safe-ai/interp_test). $h^{(\ell)} \in \mathbb{R}^{T\times d_{\text{model}}}$ is the residual stream after layer $\ell$, $\bar h$ its normalized copy, $n_h$ the number of query heads, $n_{kv}$ the number of key/value heads, $d_h$ the head width, and $|V|$ the vocabulary size. The numbers below are read off this model's architecture diagram.
 
-**How to read this overview.** Each numbered section follows one stage of the forward pass, in the order a token meets it. Under each group of equations, a *where* list names every symbol the first time it appears, and a *Why this design* note explains what problem the component solves. The flowchart redraws the architecture diagram as the path a token takes through the model, and the step-by-step walkthrough follows one sentence from raw text to next-token probabilities with this model's real sizes.
-
 | Quantity | Value |
 |---|---|
 | $d_{\text{model}}$ (embedding width) | 6,144 |
@@ -86,7 +84,7 @@ flowchart TB
 
 ### Step-by-step walkthrough: one sentence through GLM-5 (744B)
 
-This walkthrough follows *The cat sat on the mat* through GLM-5 (744B) from raw text to a next-token probability, one operation at a time. Each step gives the algorithm, the tensor shape after every operation (with this model's real sizes), a short PyTorch snippet that does the same thing, and a small worked example. The toy vectors are made up and kept to 4 numbers so you can check them by hand; every size and count is this model's own.
+*The cat sat on the mat* through GLM-5 (744B), one operation at a time: each step gives GLM-5 (744B)'s algorithm, the tensor shape after every operation with its real sizes, a PyTorch snippet, and a small worked example. Toy vectors are made up and kept to 4 numbers so they can be checked by hand; every size and count is this model's own.
 
 **Dimensions used below**
 | Symbol | Meaning | Value in GLM-5 (744B) |
@@ -101,47 +99,16 @@ This walkthrough follows *The cat sat on the mat* through GLM-5 (744B) from raw 
 | $d_{ff}$ | hidden width of the dense feed-forward network | 12,288 |
 | $E$, $k$ | routed experts per MoE layer, experts chosen per token | 256, 8 |
 
-#### Step 1. Tokenize the text (byte-pair encoding)
+#### Step 1. Tokenize the text
 
-A network can only multiply numbers, so the text first becomes a list of integers. Two extremes don't work well: one id per *word* needs millions of ids and still fails on new words, while one id per *byte* needs only 256 ids but makes every sentence 3 to 4 times longer, and attention cost grows with the square of the length. Subword tokenizers sit in between: common words are one token, rare words are split into a few pieces, and any string can still be written, because single bytes remain in the vocabulary.
+**Tokenizer:** the diagram gives GLM-5 (744B)'s vocabulary size (about 155k entries) but not the tokenizer itself, so only the vocabulary size is used below.
 
-**Tokenizer of GLM-5 (744B):** a subword tokenizer with about 155k entries; the diagram does not name the scheme, but nearly all current LLMs use byte-level BPE, described below.
-
-**Training the merges (done once, before the model is trained).** Byte-level BPE learns its vocabulary from a large text sample:
-
-1. Pre-split the text with a regular expression into chunks $c_1, c_2, \dots$ (words with their leading space, numbers, punctuation), so merges never cross a word boundary.
-2. Write each chunk as UTF-8 bytes $b = (b_1, \dots, b_l)$ with $b_i \in \{0, \dots, 255\}$. The starting vocabulary is the 256 bytes, $V_0 = \{0, \dots, 255\}$.
-3. For $k = 1, 2, \dots, N$: count every adjacent pair of ids in the whole sample, take the most frequent pair $(p_k, q_k) = \arg\max_{(p,q)} \mathrm{freq}(p, q)$, give it a new id $r_k = 255 + k$, add it to the vocabulary ($V_k = V_{k-1} \cup \{r_k\}$) and replace every occurrence of the pair by $r_k$.
-4. Stop after $N$ merges. With this vocabulary, $N$ is about 154{,}744 minus the special tokens. The ordered merge list $\mathcal{M} = ((p_1, q_1) \to r_1, \dots)$ *is* the tokenizer.
-
-**Encoding our sentence.** The 22 characters of *The cat sat on the mat* are 22 bytes (all ASCII): `T`=84, `h`=104, `e`=101, `␣`=32, `c`=99, `a`=97, `t`=116, `s`=115, `o`=111, `n`=110, `m`=109. After pre-splitting into `The`, `␣cat`, `␣sat`, `␣on`, `␣the`, `␣mat`, the merges are applied to each chunk in the order they were learned. With a toy merge list $(99, 97) \to 256$, $(256, 116) \to 257$, $(32, 257) \to 258$, the chunk `␣cat` goes:
-
-| Step | Merge applied | Sequence |
-|---|---|---|
-| start | | $[32,\ 99,\ 97,\ 116]$ (`␣` `c` `a` `t`) |
-| 1 | $(99, 97) \to 256$ | $[32,\ 256,\ 116]$ (`␣` `ca` `t`) |
-| 2 | $(256, 116) \to 257$ | $[32,\ 257]$ (`␣` `cat`) |
-| 3 | $(32, 257) \to 258$ | $[258]$ (`␣cat`) |
-
-The real tokenizer learned these merges at other positions in its list, so the real id of `␣cat` is a different number, but the procedure is exactly this. Every word in our sentence is common, so each chunk collapses to a single token: 22 bytes become $T = 6$ tokens, about 3.7 bytes per token, which is typical for English.
+Taking each word of the sentence as one token (the usual result for common English words with a vocabulary of this size), it becomes $T = 6$ tokens:
 
 | Position $t$ | 0 | 1 | 2 | 3 | 4 | 5 |
 |---|---|---|---|---|---|---|
 | Piece | `The` | `␣cat` | `␣sat` | `␣on` | `␣the` | `␣mat` |
 | Token id | $x_0$ | $x_1$ | $x_2$ | $x_3$ | $x_4$ | $x_5$ |
-
-`The` and `␣the` are different tokens (capital letter, leading space). A rare word such as *tokenization* would end as two or three pieces, for example `token` + `ization`. Many models also prepend a beginning-of-sequence token, which would make $T = 7$; we keep $T = 6$.
-
-**Decoding** runs the merges backwards: each id $r_k$ expands into its pair $(p_k, q_k)$, recursively, until only bytes remain; the bytes are then read as UTF-8. So $258 \to (32, 257) \to (32, 256, 116) \to (32, 99, 97, 116) \to$ `␣cat`. Encoding and then decoding always gives back the original text.
-
-| Scheme | How it works | Used by |
-|---|---|---|
-| Byte-level BPE | Start from the 256 bytes, repeatedly merge the most frequent adjacent pair | GPT-2/3/4, Llama 3, Qwen, DeepSeek, most current LLMs |
-| WordPiece | Like BPE, but merges the pair that most increases the likelihood of the training text | BERT |
-| Unigram LM | Start from a large piece set and prune the pieces whose removal hurts likelihood least | T5, ALBERT (via SentencePiece) |
-| SentencePiece | A library that runs BPE or Unigram directly on raw text, writing spaces as `▁` | Gemma, Llama 1/2, T5 |
-
-In code, tokenization is one call, and the result is a $(B, T)$ tensor of integers:
 
 ```python
 ids = tokenizer.encode("The cat sat on the mat")   # 6 integers, each in [0, |V|)
@@ -150,7 +117,7 @@ x = torch.tensor([ids])                          # shape (B, T) = (1, 6)
 
 #### Step 2. Token embedding
 
-Each id is replaced by a learned vector of $d_{\text{model}}$ numbers. The vectors are trained so that geometry carries meaning: tokens used in similar ways point in similar directions, so their dot product is large. Nothing is computed at this step beyond a table lookup.
+Each id selects one row of GLM-5 (744B)'s embedding matrix: a table lookup, nothing is computed.
 
 **Algorithm 1 · Token embedding**
 - Input: token ids $x \in \{0, \dots, \lvert V\rvert - 1\}^{B \times T}$, here shape $(1,\ 6)$.
@@ -158,7 +125,7 @@ Each id is replaced by a learned vector of $d_{\text{model}}$ numbers. The vecto
 - Lookup: $E_{b,t,:} = W_E[x_{b,t}, :]$ for every batch index $b$ and position $t$.
 - Output: $E \in \mathbb{R}^{B \times T \times d_{\text{model}}}$, shape $(1,\ 6,\ 6{,}144)$: one vector per token.
 
-Toy example with $d_{\text{model}} = 4$: if row $x_1$ (`␣cat`) of $W_E$ is $[0.1,\ -0.3,\ 0.8,\ 0.05]$ and row $x_2$ (`␣sat`) is $[0.0,\ 0.5,\ 0.1,\ -0.2]$, those two rows are the vectors for *cat* and *sat*. Their dot product, $0.1 \cdot 0 + (-0.3)(0.5) + 0.8 \cdot 0.1 + 0.05(-0.2) = -0.08$, is close to zero: in this toy space the two words are unrelated.
+Toy example with $d_{\text{model}} = 4$: if row $x_1$ of $W_E$ is $[0.1,\ -0.3,\ 0.8,\ 0.05]$, that row is the vector for *cat*; in GLM-5 (744B) the same lookup returns $6{,}144$ numbers per token.
 
 ```python
 tok_emb = nn.Embedding(V, 6144)   # W_E: |V| x d_model, V ≈ 155k
@@ -167,12 +134,10 @@ h = tok_emb(x)                          # (B, T, d_model) = (1, 6, 6144)
 
 #### Step 3. Position information
 
-Attention compares every token with every other token and, on its own, has no idea of order: *The cat sat on the mat* and *The mat sat on the cat* would contain the same set of vectors. Position has to be injected somewhere.
-
 **Algorithm 2 · Rotary position embedding (RoPE).** Nothing is added to the embedding. Instead, inside every attention layer, each query and key vector is rotated by an angle that grows with its position.
 - Input: a query or key tensor of shape $(B, n_h, T, d_h)$.
 - Split each head vector into $d_h/2$ pairs of numbers $(x_{2j}, x_{2j+1})$.
-- Pair $j$ has frequency $\theta_j = b^{-2j/d_h}$, where $b$ is the RoPE base (10,000 in the original paper; long-context models use larger bases).
+- Pair $j$ has frequency $\theta_j = b^{-2j/d_h}$, where $b$ is the model's RoPE base (a hyperparameter not shown in the diagram).
 - Rotate pair $j$ of the token at position $t$ by the angle $t\,\theta_j$:
 
 $$
@@ -190,13 +155,9 @@ def rope(x):                                  # x: (B, n_h, T, d_h)
     return torch.stack((x1 * cos - x2 * sin, x1 * sin + x2 * cos), dim=-1).flatten(-2)
 ```
 
-(Libraries differ in how they form the pairs, interleaved as here or first half with second half; the two are equivalent up to a fixed permutation of the weights.)
-
 With MLA, keys are stored as a compressed latent, so RoPE is applied to a separate narrow slice of each query and key (the decoupled RoPE part) and the latent itself stays position-free.
 
 #### Step 4. Normalization
-
-Sums of many vectors drift in size from layer to layer. A norm layer rescales each token vector to a standard size before a sublayer reads it, which keeps activations and gradients in a range where training is stable.
 
 **GLM-5 (744B) uses RMSNorm.** Each sublayer reads a normalized copy of the residual stream (pre-norm); the stream itself is never normalized in place. Counting the final norm before the output layer, that is 157 norm layers, each with its own $6{,}144$ learned gains $\gamma$ (964.61k parameters in total).
 
@@ -218,8 +179,6 @@ class RMSNorm(nn.Module):
 
 #### Step 5. Mixing information across tokens
 
-Attention lets each token build its output as a weighted average of other tokens' value vectors, weighted by how well its query matches their keys.
-
 **Algorithm 4 · Multi-head latent attention (MLA)**
 1. **Compress.** Each token's normalized vector, shape $(1,\ 6,\ 6{,}144)$, is projected down to a small latent $c^{KV}_t$ of width $d_c$. Only this latent (plus a narrow RoPE key of width $d_R$) is stored in the KV cache.
 2. **Expand.** Per-head keys and values are recomputed from the latent with up-projections $W^{UK}_i$, $W^{UV}_i$; queries come from their own compressed latent.
@@ -233,7 +192,7 @@ Worked example, one head, the row for *mat*: scores $[2.0,\ 1.0,\ 0.5,\ 0.0,\ 0.
 
 #### Step 6. Feed-forward network
 
-After attention has mixed information across tokens, every token is transformed on its own by the same MLP: tokens do not interact here. The MLP holds most of the model's parameters and is where much of its factual knowledge is stored.
+Each token goes through GLM-5 (744B)'s feed-forward network on its own; tokens do not interact in this step.
 
 **Algorithm 5 · SwiGLU feed-forward** (input $\bar h$, shape $(1,\ 6,\ 6{,}144)$)
 1. Gate projection: $g = \bar h W_1$, shape $(1,\ 6,\ 12{,}288)$.
@@ -251,7 +210,7 @@ W1 = nn.Linear(6144, 12288, bias=False)   # gate
 W3 = nn.Linear(6144, 12288, bias=False)   # up
 W2 = nn.Linear(12288, 6144, bias=False)   # down
 y = W2(F.silu(W1(h_bar)) * W3(h_bar))       # (1, 6, 12288) inside, (1, 6, 6144) out
-h = h + drop(y)                                    # dropout p = 0.0
+h = h + y
 ```
 
 **Algorithm 5b · Mixture of experts.** In GLM-5 (744B), the first 3 layers use the dense FFN above; the rest replace it with a mixture of experts. Each MoE layer holds 256 experts of width 2,048.
@@ -263,7 +222,7 @@ h = h + drop(y)                                    # dropout p = 0.0
 
 Worked example with 4 experts and top-2: router scores $[0.9,\ 0.2,\ 0.7,\ 0.1]$ for *cat* keep experts 1 and 3 with weights $0.9/1.6 = 0.5625$ and $0.7/1.6 = 0.4375$, so the output is $0.5625\,\mathrm{FFN}_1(\bar h) + 0.4375\,\mathrm{FFN}_3(\bar h)$. *mat* might use two completely different experts.
 
-Cost in GLM-5 (744B): one expert has 37.75M parameters, so one MoE layer stores 9.66B in routed experts, but each token runs only 9 experts (339.74M). That gap is why an MoE model can be very large yet cheap per token.
+Cost in GLM-5 (744B): one expert has 37.75M parameters, so one MoE layer stores 9.66B in routed experts, but each token runs only 9 experts (339.74M).
 
 ```python
 logits = router(h_bar)                          # (1, 6, 256)
@@ -274,15 +233,7 @@ y = y + shared_expert(h_bar)
 h = h + y
 ```
 
-#### Step 7. Dropout (training only)
-
-**Algorithm 6 · Dropout with rate $p$.** During training, draw a random keep-mask $\mu_i \sim \mathrm{Bernoulli}(1 - p)$ for every number, zero the dropped ones and divide the rest by $1 - p$: $y_i = \mu_i x_i / (1 - p)$. The division keeps the expected value $\mathbb{E}[y_i] = x_i$, so nothing has to change at inference, where dropout is switched off ($y = x$).
-
-The diagram shows no dropout, and large pretraining runs like GLM-5 (744B)'s normally use $p = 0$: the model sees most of its training text only once, so overfitting, the problem dropout addresses, is not the bottleneck. The `drop(...)` calls in the snippets are therefore identities here; they mark where dropout would go (embedding sum, attention weights, sublayer outputs) if it were enabled, for example when fine-tuning on a small dataset.
-
-Worked example with $p = 0.25$: $x = [0.5,\ 1,\ -0.2,\ 0.8]$ and mask $\mu = [1,\ 0,\ 1,\ 1]$ give $y = [0.667,\ 0,\ -0.267,\ 1.067]$ (kept values × $1/0.75 = 1.333$).
-
-#### Step 8. Assembling the decoder block and the full model
+#### Step 7. Assembling the decoder block and the full model
 
 One block applies Steps 4 to 6 twice: normalize, attention, add; normalize, feed-forward, add. GLM-5 (744B) stacks 78 blocks, each with its own weights. The hidden state keeps shape $(1,\ 6,\ 6{,}144)$ all the way through.
 
@@ -290,7 +241,7 @@ $$
 h^{(\ell)} = h^{(\ell-1)} + \mathrm{Mix}\big(\mathrm{Norm}(h^{(\ell-1)})\big) \;\Rightarrow\; h^{(\ell)} \leftarrow h^{(\ell)} + \mathrm{FFN}\big(\mathrm{Norm}(h^{(\ell)})\big), \qquad \ell = 1, \dots, 78
 $$
 
-Here $h^{(\ell)}$ is the residual stream after block $\ell$ and $\mathrm{Mix}$ is the token mixer. Worked example of one residual add: $[1.0,\ 2.0,\ -0.5,\ 0.3] + [0.1,\ -0.3,\ 0.2,\ 0.0] = [1.1,\ 1.7,\ -0.3,\ 0.3]$. Each sublayer only nudges the stream, which keeps a direct path from the output back to the embeddings for gradients.
+Here $h^{(\ell)}$ is the residual stream after block $\ell$ and $\mathrm{Mix}$ is the token mixer. Worked example of one residual add: $[1.0,\ 2.0,\ -0.5,\ 0.3] + [0.1,\ -0.3,\ 0.2,\ 0.0] = [1.1,\ 1.7,\ -0.3,\ 0.3]$.
 
 ```python
 config = dict(
@@ -301,7 +252,6 @@ config = dict(
     d_ff=12288,
     n_experts=256,
     top_k=8,
-    dropout=0.0,
     tie_embeddings=False,
 )
 
@@ -316,38 +266,32 @@ def model(x):                            # x: (B, T) token ids
     for block in blocks:                 # 78 blocks
         h = block(h)
     h = final_norm(h)
-    return h @ W_U                       # Step 9: (B, T, |V|) logits
+    return h @ W_U                       # Step 8: (B, T, |V|) logits
 ```
 
-#### Step 9. Unembedding: from hidden state to the next token
+#### Step 8. Unembedding: from hidden state to the next token
 
-**Step 9.1 · Logits.** The final normalized hidden states are multiplied by the unembedding matrix $W_U \in \mathbb{R}^{d_{\text{model}} \times \lvert V\rvert}$: $z = \mathrm{Norm}(h^{(L)})\, W_U$, shape $(1, 6, \lvert V\rvert)$. Row $t$ scores every vocabulary entry as the token at position $t + 1$. Training uses all 6 rows at once; generation only needs the last row, the one for *mat*.
+**Step 8.1 · Logits.** The final normalized hidden states are multiplied by the unembedding matrix $W_U \in \mathbb{R}^{d_{\text{model}} \times \lvert V\rvert}$: $z = \mathrm{Norm}(h^{(L)})\, W_U$, shape $(1, 6, \lvert V\rvert)$. Row $t$ scores every vocabulary entry as the token at position $t + 1$. Training uses all 6 rows at once; generation only needs the last row, the one for *mat*.
 
 **No weight tying.** GLM-5 (744B) has a separate output matrix with about 952.32M more parameters, so input and output token vectors can differ.
 
-**Step 9.2 · Softmax with temperature.** $P(v) = e^{z_v/\tau} / \sum_u e^{z_u/\tau}$. Temperature $\tau < 1$ sharpens the distribution, $\tau > 1$ flattens it, $\tau \to 0$ becomes greedy.
+**Step 8.2 · Probabilities.** A softmax over the vocabulary-sized logits of the last row gives the next-token distribution, $P(v) = e^{z_v} / \sum_u e^{z_u}$.
 
-Worked example for the row of *mat*, three candidates: logits `.` = 3.1, `␣and` = 2.0, `␣today` = 1.2. At $\tau = 1$: $e^{3.1} = 22.2$, $e^{2.0} = 7.39$, $e^{1.2} = 3.32$, sum $32.91$, so $P = [0.675,\ 0.225,\ 0.101]$. At $\tau = 0.7$: $P = [0.785,\ 0.163,\ 0.052]$, more peaked.
+Worked example for the row of *mat*, three candidates: logits `.` = 3.1, `␣and` = 2.0, `␣today` = 1.2. $e^{3.1} = 22.2$, $e^{2.0} = 7.39$, $e^{1.2} = 3.32$, sum $32.91$, so $P = [0.675,\ 0.225,\ 0.101]$.
 
-**Step 9.3 · Select a token.** Greedy decoding takes $\arg\max_v P(v)$ (here `.`); sampling draws $v \sim P$, usually after keeping only the top-$k$ tokens or the smallest set whose probabilities add up to $p$ (top-$p$).
+**Step 8.3 · Decode and continue.** The chosen id is turned back into text by mapping it back to its text piece. It is appended to the input and GLM-5 (744B) runs again; the keys and values of earlier tokens stay in the KV cache, so each new step processes only the new token.
 
-**Step 9.4 · Decode.** The chosen id is turned back into bytes by undoing the BPE merges (Step 1) and appended to the text. The new token is appended to $x$ and the model runs again for the next one; keys and values of earlier tokens are cached, so each new step only processes one token.
-
-**Training loss.** The target for position $t$ is the real token $x_{t+1}$. If the model gave `.` probability $0.675$, that position's loss is $-\ln 0.675 = 0.393$. The loss is averaged over all positions and all training text, and backpropagation adjusts every weight above to lower it.
-
-**Multi-token prediction.** An extra head also predicts the token after next during training (a denser signal); at inference it drafts tokens that the main model verifies in one pass.
+**Multi-token prediction.** GLM-5 (744B) has an extra head that also predicts the token after next during training; at inference it drafts tokens that the main model verifies in one pass.
 
 ```python
 logits = final_norm(h) @ W_U                # (1, 6, |V|)
-probs = (logits[:, -1] / temperature).softmax(-1)   # next-token distribution after 'mat'
-next_id = torch.multinomial(probs, 1)        # or probs.argmax(-1) for greedy
-loss = F.cross_entropy(logits[:, :-1].flatten(0, 1), x[:, 1:].flatten())   # training
+probs = logits[:, -1].softmax(-1)            # next-token distribution after 'mat'
 ```
 
-#### Step 10. Model card arithmetic
+#### Step 9. Model card arithmetic
 - **Weights:** 744B parameters, 40B active per token; stored in bf16 (2 bytes each) that is about 1,385.8 GiB.
-- **KV cache:** 54,912 numbers per token over all layers (107.2 KiB in bf16); our 6 tokens use 329,472 numbers, and a full context of 100,000 tokens would use 10.2 GiB.
-- **Training compute:** with the rule of thumb $C \approx 6ND$ (about 6 floating-point operations per parameter per training token: 2 forward, 4 backward), $N = 40B$ active parameters and $D = 28.5T$ tokens give $C \approx 6.84 \times 10^{24}$ FLOPs. This is an estimate, not a reported figure.
+- **KV cache:** 54,912 numbers per token over all layers (107.2 KiB in bf16); our 6 tokens use 329,472 numbers, and its full 202,752-token context would use 20.7 GiB.
+- **Training compute:** using $C \approx 6ND$ (about 6 floating-point operations per parameter per training token: 2 forward, 4 backward), $N = 40B$ active parameters and $D = 28.5T$ tokens give $C \approx 6.84 \times 10^{24}$ FLOPs. This is an estimate, not a reported figure.
 
 ### 1. Token embedding
 
@@ -387,7 +331,7 @@ where
 - $x_i$: the $i$-th component of $x$
 - $\varepsilon$: small constant that avoids division by zero
 
-**Why this design:** RMSNorm keeps only the rescaling part of LayerNorm. It costs less, has no bias, and in practice trains as stably, which is why nearly every modern decoder uses it.
+**Why this design:** RMSNorm only rescales: there is no mean subtraction and no bias, so it is cheap per token while still resetting the size of every vector before each sublayer reads it.
 
 ### 3. Attention: MLA (multi-head latent attention)
 
@@ -446,7 +390,7 @@ where
 
 #### Sparse attention (indexer + top-k)
 
-A lightweight indexer scores every past token. Full attention then runs only over the $k$ best-scoring positions (typically 2,048):
+A lightweight indexer scores every past token. Full attention then runs only over the $k$ best-scoring positions:
 
 $$
 I_{t,s} = \sum_{j=1}^{H_I} w_{t,j}\,\mathrm{ReLU}\big(q^{I}_{t,j}\cdot k^{I}_{s}\big),\qquad \mathcal{S}_t = \mathrm{TopK}_s(I_{t,s}),\qquad o_t = \sum_{s \in \mathcal{S}_t} \mathrm{softmax}_s(S_{ts})\, v_s
@@ -484,7 +428,7 @@ where
 - $\chi$: argument of the activation function
 - $\sigma(\cdot)$: logistic sigmoid, $\sigma(a) = 1/(1+e^{-a})$, squashing a gate into $(0,1)$
 
-**Why this design:** The gate branch decides, per hidden unit, how much of the up-projection passes through. Gated MLPs consistently beat plain ones at the same parameter count.
+**Why this design:** The SiLU gate branch decides, per hidden unit, how much of the up-projection passes through, giving the MLP a learned, input-dependent filter.
 
 ### 4b. Mixture of experts
 
@@ -508,7 +452,7 @@ where
 - $\mathrm{FFN}_j$: routed expert $j$ (a small FFN)
 - $\mathrm{FFN}_{\text{shared}}$: shared expert(s) that process every token
 
-**Why this design:** An MoE layer stores many expert FFNs but runs only $k$ of them per token, so total capacity grows with $E$ while compute per token stays close to that of one small FFN. A shared expert learns what every token needs, leaving the routed experts free to specialise.
+**Why this design:** Each token runs 8 of 256 routed experts plus 1 shared expert, so total capacity grows with the number of experts while compute per token stays close to that of a few small FFNs. The shared expert handles what every token needs, leaving the routed experts free to specialise.
 
 ### 5. Decoder block and residual stream
 
@@ -545,10 +489,10 @@ Each sparse attention layer stores a 128-dimensional indexer key alongside its 5
 
 ### 7. Unembedding and next-token probability
 
-The final normalized hidden state is projected to vocabulary logits, then sampled with temperature $\tau$:
+The final normalized hidden state is projected to vocabulary logits, and a softmax turns them into next-token probabilities:
 
 $$
-z = \mathrm{RMSNorm}\big(h^{(L)}_t\big)\, W_U \in \mathbb{R}^{|V|},\qquad P(x_{t+1} = v \mid x_{\le t}) = \frac{e^{z_v/\tau}}{\sum_{u} e^{z_u/\tau}}
+z = \mathrm{RMSNorm}\big(h^{(L)}_t\big)\, W_U \in \mathbb{R}^{|V|},\qquad P(x_{t+1} = v \mid x_{\le t}) = \frac{e^{z_v}}{\sum_{u} e^{z_u}}
 $$
 
 where
@@ -560,7 +504,6 @@ where
 - $v$: a vocabulary entry
 - $u$: summation index over the vocabulary
 - $e$: Euler's number (base of the natural exponential)
-- $\tau$: sampling temperature (lower is more deterministic)
 
 Training minimizes next-token cross-entropy, $\mathcal{L} = -\frac{1}{T}\sum_t \log P(x_{t+1}\mid x_{\le t})$.
 
