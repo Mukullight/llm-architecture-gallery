@@ -34,11 +34,30 @@
 <!-- math-overview:start -->
 ## Math overview
 
-Notation follows [Inside the Transformer](https://factity.github.io/safe-ai/interp_test). $h^{(\ell)} \in \mathbb{R}^{T\times d_{\text{model}}}$ is the residual stream after layer $\ell$, $\bar h$ its normalized copy, $n_h$ the number of query heads, $n_{kv}$ the number of key/value heads, $d_h$ the head width, and $|V|$ the vocabulary size. Context window: 1,000,000 tokens.
+Notation follows [Inside the Transformer](https://factity.github.io/safe-ai/interp_test). $h^{(\ell)} \in \mathbb{R}^{T\times d_{\text{model}}}$ is the residual stream after layer $\ell$, $\bar h$ its normalized copy, $n_h$ the number of query heads, $n_{kv}$ the number of key/value heads, $d_h$ the head width, and $|V|$ the vocabulary size. The numbers below are read off this model's architecture diagram.
+
+| Quantity | Value |
+|---|---|
+| $d_{\text{model}}$ (embedding width) | 5,120 |
+| $L$ (decoder layers) | 48 |
+| $n_h$ (query heads) | 40 |
+| $n_{kv}$ (KV heads) | 8 |
+| $d_{ff}$ (dense FFN width) | 16,384 |
+| Experts per MoE layer | 1 of 128 routed + 1 shared |
+| $d_{ff}^{(e)}$ (expert width) | 8,192 |
+| $\lvert V\rvert$ (vocabulary) | 202k |
+| Context | 1M |
+| KV cache per token | 98,304 values over all layers (192 KiB in bf16) |
+
+From the architecture diagram:
+
+- NoPE in every 4th attention layer, RoPE in the others (RoPE layers use chunked local attention)
+- Dense and MoE blocks alternate every 2nd block; dense layers use hidden size 16,384
+- 1 shared + 1 routed expert active per token, about 17B of 400B parameters
 
 ### 1. Token embedding
 
-Each token id $x_t$ selects one row of the learned embedding matrix. No position vector is added here; position enters inside attention.
+Each token id $x_t$ selects one row of the learned embedding matrix. No position vector is added here; position enters inside attention. Here $|V| \approx$ 202k and $d_{\text{model}} = 5{,}120$.
 
 $$
 h^{(0)}_t = W_E[x_t] \in \mathbb{R}^{d_{\text{model}}}, \qquad W_E \in \mathbb{R}^{|V| \times d_{\text{model}}}
@@ -54,7 +73,7 @@ $$
 
 ### 3. Attention: GQA (grouped-query attention)
 
-Query heads share key/value heads in groups: $n_h$ query heads map onto $n_{kv}$ KV heads, and query head $i$ reads KV head $g(i) = \lfloor i\, n_{kv} / n_h \rfloor$. Here $\bar h$ is the normalized residual stream and $M$ is the causal mask.
+Query heads share key/value heads in groups: $40$ query heads map onto $8$ KV heads, and query head $i$ reads KV head $g(i) = \lfloor i\, n_{kv} / n_h \rfloor$. Here $\bar h$ is the normalized residual stream and $M$ is the causal mask.
 
 $$
 Q_i = \bar h\, W^Q_i,\quad K_{g(i)} = \bar h\, W^K_{g(i)},\quad V_{g(i)} = \bar h\, W^V_{g(i)},\qquad W^{Q,K,V} \in \mathbb{R}^{d_{\text{model}} \times d_h}
@@ -88,7 +107,7 @@ $$
 
 ### 4. Feed-forward: SwiGLU
 
-A gated MLP: $W_1, W_3 \in \mathbb{R}^{d_{\text{model}}\times d_{ff}}$, $W_2 \in \mathbb{R}^{d_{ff}\times d_{\text{model}}}$, with no biases:
+A gated MLP: $W_1, W_3 \in \mathbb{R}^{d_{\text{model}}\times d_{ff}}$, $W_2 \in \mathbb{R}^{d_{ff}\times d_{\text{model}}}$, with no biases. Here $d_{\text{model}} = 5{,}120$, $d_{ff} = 16{,}384$. Dense FFN blocks alternate with MoE blocks. In formula form:
 
 $$
 \mathrm{FFN}(x) = \big(\mathrm{SiLU}(x W_1) \odot x W_3\big) W_2,\qquad \mathrm{SiLU}(z) = z\,\sigma(z)
@@ -96,14 +115,14 @@ $$
 
 ### 4b. Mixture of experts
 
-Each MoE layer holds $E$ expert FFNs (SwiGLU). A router scores them and sends each token to the top $k$.
+Each MoE layer holds $128$ expert FFNs (SwiGLU). A router scores them and sends each token to the top $1$. A shared expert always runs. Each routed expert has width $d_{ff}^{(e)} = 8{,}192$.
 
 $$
-s_j = \mathrm{softmax}_j(x\, W_r),\qquad \mathcal{T} = \mathrm{TopK}(\{s_j\}_{j=1}^{E},\, k),\qquad g_j = \frac{s_j}{\sum_{j'\in\mathcal{T}} s_{j'}}
+s_j = \mathrm{softmax}_j(x\, W_r),\qquad \mathcal{T} = \mathrm{TopK}(\{s_j\}_{j=1}^{128},\, 1),\qquad g_j = \frac{s_j}{\sum_{j'\in\mathcal{T}} s_{j'}}
 $$
 
 $$
-\mathrm{MoE}(x) = \sum_{j\in\mathcal{T}} g_j\, \mathrm{FFN}_j(x)
+\mathrm{MoE}(x) = \sum_{j\in\mathcal{T}} g_j\, \mathrm{FFN}_j(x) + \mathrm{FFN}_{\text{shared}}(x)
 $$
 
 ### 5. Decoder block and residual stream
@@ -119,10 +138,10 @@ $$
 Layer mix: **36 chunked + 12 full GQA**.
 
 $$
-h^{(L)} = \big(\mathrm{Block}_L \circ \cdots \circ \mathrm{Block}_1\big)\big(h^{(0)}\big)
+h^{(48)} = \big(\mathrm{Block}_{48} \circ \cdots \circ \mathrm{Block}_1\big)\big(h^{(0)}\big)
 $$
 
-KV cache per token (bf16, from the fact sheet): 192 KiB · High. For softmax-attention layers it is $2\, n_{kv}\, d_h$ values per layer.
+KV cache per token (from the gallery's memory calculator): 98,304 cached values over all layers, 192 KiB in bf16.
 
 ### 7. Unembedding and next-token probability
 

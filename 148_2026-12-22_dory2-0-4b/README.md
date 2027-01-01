@@ -34,11 +34,30 @@
 <!-- math-overview:start -->
 ## Math overview
 
-Notation follows [Inside the Transformer](https://factity.github.io/safe-ai/interp_test). $h^{(\ell)} \in \mathbb{R}^{T\times d_{\text{model}}}$ is the residual stream after layer $\ell$, $\bar h$ its normalized copy, $n_h$ the number of query heads, $n_{kv}$ the number of key/value heads, $d_h$ the head width, and $|V|$ the vocabulary size. Context window: 262,144 tokens.
+Notation follows [Inside the Transformer](https://factity.github.io/safe-ai/interp_test). $h^{(\ell)} \in \mathbb{R}^{T\times d_{\text{model}}}$ is the residual stream after layer $\ell$, $\bar h$ its normalized copy, $n_h$ the number of query heads, $n_{kv}$ the number of key/value heads, $d_h$ the head width, and $|V|$ the vocabulary size. The numbers below are read off this model's architecture diagram.
+
+| Quantity | Value |
+|---|---|
+| $d_{\text{model}}$ (embedding width) | 3,072 |
+| $L$ (decoder layers) | 52 |
+| $n_h$ (query heads) | 24 |
+| $n_{kv}$ (KV heads) | 8 |
+| $d_h$ (head width) | 128 |
+| $d_{ff}$ (dense FFN width) | 12,288 |
+| $\lvert V\rvert$ (vocabulary) | 131k |
+| Context | 262,144 |
+| KV cache per token | 18,432 values over all layers (36 KiB in bf16) |
+
+From the architecture diagram:
+
+- Looped stack: a 14-layer input block (6 GDP + 2 GQA + 6 FFN), then the same 24 middle layers for 1 to 4 passes, then a 14-layer output block (6 GDP + 1 GQA + 7 FFN); 52 distinct layers, 76 applications at 2 passes
+- Each layer is a single sublayer (FFN, Gated DeltaProduct or GQA) with a residual add; middle layers: 10 FFN, 11 GDP, 3 GQA; totals 23 GDP, 6 GQA, 23 FFN
+- Before each middle layer, RMSNorm + loop conditioning reads the loop index and pass count through a rank-256 adapter; input reinjection (state + input) before each pass and an adaptive delta update after
+- GQA: 24 Q heads, 8 KV heads (group size 3), head dim 128; GDP: 3 Householder updates, 8 key heads of width 64, 96 value heads of width 32; FFN: ReLU² with width 12,288
 
 ### 1. Token embedding
 
-Each token id $x_t$ selects one row of the learned embedding matrix. No position vector is added here; position enters inside attention.
+Each token id $x_t$ selects one row of the learned embedding matrix. No position vector is added here; position enters inside attention. Here $|V| \approx$ 131k and $d_{\text{model}} = 3{,}072$.
 
 $$
 h^{(0)}_t = W_E[x_t] \in \mathbb{R}^{d_{\text{model}}}, \qquad W_E \in \mathbb{R}^{|V| \times d_{\text{model}}}
@@ -58,7 +77,7 @@ Dory2.0 (4B) interleaves softmax attention with linear-time mixers: *Gated Delta
 
 #### Attention: GQA (grouped-query attention)
 
-Query heads share key/value heads in groups: $24$ query heads map onto $8$ KV heads, and query head $i$ reads KV head $g(i) = \lfloor i\, n_{kv} / n_h \rfloor$. Here $\bar h$ is the normalized residual stream and $M$ is the causal mask.
+Query heads share key/value heads in groups: $24$ query heads map onto $8$ KV heads, and query head $i$ reads KV head $g(i) = \lfloor i\, n_{kv} / n_h \rfloor$. Each head has width $d_h = 128$. Here $\bar h$ is the normalized residual stream and $M$ is the causal mask.
 
 $$
 Q_i = \bar h\, W^Q_i,\quad K_{g(i)} = \bar h\, W^K_{g(i)},\quad V_{g(i)} = \bar h\, W^V_{g(i)},\qquad W^{Q,K,V} \in \mathbb{R}^{d_{\text{model}} \times d_h}
@@ -86,7 +105,7 @@ $$
 
 ### 4. Feed-forward: ReLU² MLP
 
-An ungated MLP with a squared ReLU:
+An ungated MLP with a squared ReLU. Here $d_{\text{model}} = 3{,}072$, $d_{ff} = 12{,}288$. In formula form:
 
 $$
 \mathrm{FFN}(x) = \big(\max(0,\, x W_1)\big)^2\, W_2
@@ -94,25 +113,27 @@ $$
 
 ### 5. Decoder block and residual stream
 
-$\mathrm{Mix}$ is the layer's token mixer from section 3. Pre-norm: each sublayer reads a normalized copy of the residual stream and adds its output back:
+Each layer is a single sublayer $F_\ell$ (FFN, Gated DeltaProduct or GQA) with its own normalized residual update:
 
 $$
-u^{(\ell)} = h^{(\ell-1)} + \mathrm{Mix}\big(\mathrm{RMSNorm}(h^{(\ell-1)})\big),\qquad h^{(\ell)} = u^{(\ell)} + \mathrm{FFN}\big(\mathrm{RMSNorm}(u^{(\ell)})\big)
+h^{(\ell)} = h^{(\ell-1)} + F_\ell\big(\mathrm{RMSNorm}(h^{(\ell-1)})\big),\qquad F_\ell \in \{\mathrm{FFN},\, \mathrm{GDP},\, \mathrm{GQA}\}
 $$
 
 ### Looped (recurrent-depth) stack
 
-The same block weights $\theta$ are applied for $R$ passes. Some models re-inject the input-stack output $e$ before each pass:
+The same middle layers run for $R \in \{1,..,4\}$ passes. Before each pass the state is reset to state + input-stack output $e$. Each middle layer's RMSNorm is conditioned on the loop index $r$ and pass count $R$ through a rank-256 adapter:
 
 $$
-h^{[r]} = f_\theta\big(h^{[r-1]} (+\, e)\big),\quad r = 1..R,\qquad \text{block applications} = L \times R
+h^{[r]} = f_\theta\big(h^{[r-1]} (+\, e)\big),\quad r = 1..R,\qquad \text{block applications} = L_{\text{loop}} \times R
 $$
 
 ### 6. Layer stack
 
 Layer mix: **23 Gated DeltaProduct layers + 6 GQA layers + 23 ReLU² feed-forward layers**.
 
-KV cache per token (bf16, from the fact sheet): 36 KiB (two passes, separate caches) · Low. For softmax-attention layers it is $2\, n_{kv}\, d_h$ values per layer. Recurrent layers keep a fixed-size state instead, whatever the context length.
+KV cache per token (from the gallery's memory calculator): 18,432 cached values over all layers, 36 KiB in bf16.
+
+The estimate uses the two passes shown in the figure. Three of the six attention layers repeat. With last-loop caching, the KV cache stays at 24 KiB per token in bf16 for any number of passes. Recurrent layers keep a fixed-size state instead, whatever the context length.
 
 ### 7. Unembedding and next-token probability
 

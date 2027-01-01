@@ -33,11 +33,31 @@
 <!-- math-overview:start -->
 ## Math overview
 
-Notation follows [Inside the Transformer](https://factity.github.io/safe-ai/interp_test). $h^{(\ell)} \in \mathbb{R}^{T\times d_{\text{model}}}$ is the residual stream after layer $\ell$, $\bar h$ its normalized copy, $n_h$ the number of query heads, $n_{kv}$ the number of key/value heads, $d_h$ the head width, and $|V|$ the vocabulary size. Context window: 131,072 tokens.
+Notation follows [Inside the Transformer](https://factity.github.io/safe-ai/interp_test). $h^{(\ell)} \in \mathbb{R}^{T\times d_{\text{model}}}$ is the residual stream after layer $\ell$, $\bar h$ its normalized copy, $n_h$ the number of query heads, $n_{kv}$ the number of key/value heads, $d_h$ the head width, and $|V|$ the vocabulary size. The numbers below are read off this model's architecture diagram.
+
+| Quantity | Value |
+|---|---|
+| $d_{\text{model}}$ (embedding width) | 5,120 |
+| $L$ (decoder layers) | 92 |
+| $n_h$ (query heads) | 96 |
+| $n_{kv}$ (KV heads) | 8 |
+| $d_{ff}$ (dense FFN width) | 12,288 |
+| Experts per MoE layer | 8 of 160 routed + 1 shared |
+| $d_{ff}^{(e)}$ (expert width) | 1,536 |
+| Dense-FFN layers before MoE | 3 |
+| $\lvert V\rvert$ (vocabulary) | 151k |
+| Context | 128k (4k pretraining) |
+| KV cache per token | 188,416 values over all layers (368 KiB in bf16) |
+
+From the architecture diagram:
+
+- QK-Norm and partial RoPE
+- First 3 blocks use a dense FFN with hidden size 12,288
+- 8 routed + 1 shared expert active per token, about 32B of 355B parameters
 
 ### 1. Token embedding
 
-Each token id $x_t$ selects one row of the learned embedding matrix. No position vector is added here; position enters inside attention.
+Each token id $x_t$ selects one row of the learned embedding matrix. No position vector is added here; position enters inside attention. Here $|V| \approx$ 151k and $d_{\text{model}} = 5{,}120$.
 
 $$
 h^{(0)}_t = W_E[x_t] \in \mathbb{R}^{d_{\text{model}}}, \qquad W_E \in \mathbb{R}^{|V| \times d_{\text{model}}}
@@ -53,7 +73,7 @@ $$
 
 ### 3. Attention: GQA (grouped-query attention)
 
-Query heads share key/value heads in groups: $n_h$ query heads map onto $n_{kv}$ KV heads, and query head $i$ reads KV head $g(i) = \lfloor i\, n_{kv} / n_h \rfloor$. Here $\bar h$ is the normalized residual stream and $M$ is the causal mask.
+Query heads share key/value heads in groups: $96$ query heads map onto $8$ KV heads, and query head $i$ reads KV head $g(i) = \lfloor i\, n_{kv} / n_h \rfloor$. Here $\bar h$ is the normalized residual stream and $M$ is the causal mask.
 
 $$
 Q_i = \bar h\, W^Q_i,\quad K_{g(i)} = \bar h\, W^K_{g(i)},\quad V_{g(i)} = \bar h\, W^V_{g(i)},\qquad W^{Q,K,V} \in \mathbb{R}^{d_{\text{model}} \times d_h}
@@ -75,6 +95,8 @@ $$
 \mathrm{RoPE}(x, t)_{[2j,2j+1]} = \begin{pmatrix}\cos t\theta_j & -\sin t\theta_j\\ \sin t\theta_j & \cos t\theta_j\end{pmatrix}\begin{pmatrix}x_{2j}\\x_{2j+1}\end{pmatrix},\qquad \theta_j = b^{-2j/d_h}
 $$
 
+Partial RoPE (p-RoPE) rotates only a fraction of each head's channels and leaves the rest position-free.
+
 #### QK-Norm
 
 RMSNorm is applied per head to queries and keys before RoPE. This bounds the attention logits and stabilizes training:
@@ -85,7 +107,7 @@ $$
 
 ### 4. Feed-forward: SwiGLU
 
-A gated MLP: $W_1, W_3 \in \mathbb{R}^{d_{\text{model}}\times d_{ff}}$, $W_2 \in \mathbb{R}^{d_{ff}\times d_{\text{model}}}$, with no biases:
+A gated MLP: $W_1, W_3 \in \mathbb{R}^{d_{\text{model}}\times d_{ff}}$, $W_2 \in \mathbb{R}^{d_{ff}\times d_{\text{model}}}$, with no biases. Here $d_{\text{model}} = 5{,}120$, $d_{ff} = 12{,}288$. It is used in the first 3 layers, before the MoE layers begin. In formula form:
 
 $$
 \mathrm{FFN}(x) = \big(\mathrm{SiLU}(x W_1) \odot x W_3\big) W_2,\qquad \mathrm{SiLU}(z) = z\,\sigma(z)
@@ -93,10 +115,10 @@ $$
 
 ### 4b. Mixture of experts
 
-Each MoE layer holds $E$ expert FFNs (SwiGLU). A router scores them and sends each token to the top $k$. A shared expert always runs. The first layer(s) keep a dense FFN.
+Each MoE layer holds $160$ expert FFNs (SwiGLU). A router scores them and sends each token to the top $8$. A shared expert always runs. The first 3 layers keep a dense FFN. Each routed expert has width $d_{ff}^{(e)} = 1{,}536$.
 
 $$
-s_j = \mathrm{softmax}_j(x\, W_r),\qquad \mathcal{T} = \mathrm{TopK}(\{s_j\}_{j=1}^{E},\, k),\qquad g_j = \frac{s_j}{\sum_{j'\in\mathcal{T}} s_{j'}}
+s_j = \mathrm{softmax}_j(x\, W_r),\qquad \mathcal{T} = \mathrm{TopK}(\{s_j\}_{j=1}^{160},\, 8),\qquad g_j = \frac{s_j}{\sum_{j'\in\mathcal{T}} s_{j'}}
 $$
 
 $$
@@ -116,10 +138,10 @@ $$
 Layer mix: **92 GQA**.
 
 $$
-h^{(L)} = \big(\mathrm{Block}_L \circ \cdots \circ \mathrm{Block}_1\big)\big(h^{(0)}\big)
+h^{(92)} = \big(\mathrm{Block}_{92} \circ \cdots \circ \mathrm{Block}_1\big)\big(h^{(0)}\big)
 $$
 
-KV cache per token (bf16, from the fact sheet): 368 KiB · Very high. For softmax-attention layers it is $2\, n_{kv}\, d_h$ values per layer.
+KV cache per token (from the gallery's memory calculator): 188,416 cached values over all layers, 368 KiB in bf16.
 
 ### 7. Unembedding and next-token probability
 

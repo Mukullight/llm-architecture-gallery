@@ -33,11 +33,32 @@
 <!-- math-overview:start -->
 ## Math overview
 
-Notation follows [Inside the Transformer](https://factity.github.io/safe-ai/interp_test). $h^{(\ell)} \in \mathbb{R}^{T\times d_{\text{model}}}$ is the residual stream after layer $\ell$, $\bar h$ its normalized copy, $n_h$ the number of query heads, $n_{kv}$ the number of key/value heads, $d_h$ the head width, and $|V|$ the vocabulary size. Context window: 262,144 in the released config (up to 1M reported) tokens.
+Notation follows [Inside the Transformer](https://factity.github.io/safe-ai/interp_test). $h^{(\ell)} \in \mathbb{R}^{T\times d_{\text{model}}}$ is the residual stream after layer $\ell$, $\bar h$ its normalized copy, $n_h$ the number of query heads, $n_{kv}$ the number of key/value heads, $d_h$ the head width, and $|V|$ the vocabulary size. The numbers below are read off this model's architecture diagram.
+
+| Quantity | Value |
+|---|---|
+| $d_{\text{model}}$ (embedding width) | 4,096 |
+| $L$ (decoder layers) | 42 |
+| $w$ (sliding window) | 512 tokens |
+| $d_{ff}$ (dense FFN width) | 15,488 |
+| Experts per MoE layer | 13 of 288 routed + 1 shared |
+| $d_{ff}^{(e)}$ (expert width) | 1,408 |
+| Dense-FFN layers before MoE | 1 |
+| $\lvert V\rvert$ (vocabulary) | 129,280 |
+| Context | 8k pretraining, 256k trained, 1M supported |
+| Embedding / output | untied |
+| KV cache per token | 89,088 values over all layers (174 KiB in bf16) |
+
+From the architecture diagram:
+
+- Attention order: full, 10 x (3 local + 1 full), full; 30 sliding-window layers (window 512, 80 query heads, 8 KV heads, 192-dim Q/K, 128-dim V) and 12 full layers (64 query heads, 4 KV heads, 128-dim Q/K/V)
+- Q/K RMSNorm, partial RoPE on 64 dims, a learned sink per query head
+- Block 1 dense SwiGLU (15,488); blocks 2-42 MoE: sigmoid routing picks 13 of 288 experts (width 1,408) plus 1 always-on shared expert
+- Untied output layer; DFlash2 drafter (5 layers, 7 tokens per pass)
 
 ### 1. Token embedding
 
-Each token id $x_t$ selects one row of the learned embedding matrix. No position vector is added here; position enters inside attention.
+Each token id $x_t$ selects one row of the learned embedding matrix. No position vector is added here; position enters inside attention. Here $|V| \approx$ 129,280 and $d_{\text{model}} = 4{,}096$.
 
 $$
 h^{(0)}_t = W_E[x_t] \in \mathbb{R}^{d_{\text{model}}}, \qquad W_E \in \mathbb{R}^{|V| \times d_{\text{model}}}
@@ -90,7 +111,7 @@ $$
 Sliding-window (local) layers mask every key more than $w$ positions back. Global layers keep the full causal mask:
 
 $$
-M^{\text{local}}_{ts} = \begin{cases} 0 & t - w < s \le t \\ -\infty & \text{otherwise}\end{cases}
+M^{\text{local}}_{ts} = \begin{cases} 0 & t - w < s \le t \\ -\infty & \text{otherwise}\end{cases},\qquad w = 512
 $$
 
 #### Attention sinks
@@ -103,7 +124,7 @@ $$
 
 ### 4. Feed-forward: SwiGLU
 
-A gated MLP: $W_1, W_3 \in \mathbb{R}^{d_{\text{model}}\times d_{ff}}$, $W_2 \in \mathbb{R}^{d_{ff}\times d_{\text{model}}}$, with no biases:
+A gated MLP: $W_1, W_3 \in \mathbb{R}^{d_{\text{model}}\times d_{ff}}$, $W_2 \in \mathbb{R}^{d_{ff}\times d_{\text{model}}}$, with no biases. Here $d_{\text{model}} = 4{,}096$, $d_{ff} = 15{,}488$. It is used in the first 1 layer, before the MoE layers begin. In formula form:
 
 $$
 \mathrm{FFN}(x) = \big(\mathrm{SiLU}(x W_1) \odot x W_3\big) W_2,\qquad \mathrm{SiLU}(z) = z\,\sigma(z)
@@ -111,14 +132,14 @@ $$
 
 ### 4b. Mixture of experts
 
-Each MoE layer holds $E$ expert FFNs (SwiGLU). A router scores them and sends each token to the top $k$.
+Each MoE layer holds $288$ expert FFNs (SwiGLU). A router scores them and sends each token to the top $13$. A shared expert always runs. The first layer keeps a dense FFN. Each routed expert has width $d_{ff}^{(e)} = 1{,}408$.
 
 $$
-s_j = \mathrm{softmax}_j(x\, W_r),\qquad \mathcal{T} = \mathrm{TopK}(\{s_j\}_{j=1}^{E},\, k),\qquad g_j = \frac{s_j}{\sum_{j'\in\mathcal{T}} s_{j'}}
+s_j = \sigma(x\, e_j),\qquad \mathcal{T} = \mathrm{TopK}(\{s_j\}_{j=1}^{288},\, 13),\qquad g_j = \frac{s_j}{\sum_{j'\in\mathcal{T}} s_{j'}}
 $$
 
 $$
-\mathrm{MoE}(x) = \sum_{j\in\mathcal{T}} g_j\, \mathrm{FFN}_j(x)
+\mathrm{MoE}(x) = \sum_{j\in\mathcal{T}} g_j\, \mathrm{FFN}_j(x) + \mathrm{FFN}_{\text{shared}}(x)
 $$
 
 ### 5. Decoder block and residual stream
@@ -134,14 +155,16 @@ $$
 Layer mix: **30 sliding-window GQA + 12 full GQA**.
 
 $$
-h^{(L)} = \big(\mathrm{Block}_L \circ \cdots \circ \mathrm{Block}_1\big)\big(h^{(0)}\big)
+h^{(42)} = \big(\mathrm{Block}_{42} \circ \cdots \circ \mathrm{Block}_1\big)\big(h^{(0)}\big)
 $$
 
-KV cache per token (bf16, from the fact sheet): 174 KiB · High. For softmax-attention layers it is $2\, n_{kv}\, d_h$ values per layer.
+KV cache per token (from the gallery's memory calculator): 89,088 cached values over all layers, 174 KiB in bf16.
+
+Each token adds 150 KiB across the 30 local layers and 24 KiB across the 12 full-attention layers in BF16. Once the 512-token windows fill, only the full-attention cache grows.
 
 ### 7. Unembedding and next-token probability
 
-The final normalized hidden state is projected to vocabulary logits, then sampled with temperature $\tau$:
+The output matrix $W_U$ is a separate (untied) parameter. The final normalized hidden state is projected to vocabulary logits, then sampled with temperature $\tau$:
 
 $$
 z = \mathrm{RMSNorm}\big(h^{(L)}_t\big)\, W_U \in \mathbb{R}^{|V|},\qquad P(x_{t+1} = v \mid x_{\le t}) = \frac{e^{z_v/\tau}}{\sum_{u} e^{z_u/\tau}}

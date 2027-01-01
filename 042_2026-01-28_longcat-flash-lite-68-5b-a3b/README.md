@@ -34,11 +34,30 @@
 <!-- math-overview:start -->
 ## Math overview
 
-Notation follows [Inside the Transformer](https://factity.github.io/safe-ai/interp_test). $h^{(\ell)} \in \mathbb{R}^{T\times d_{\text{model}}}$ is the residual stream after layer $\ell$, $\bar h$ its normalized copy, $n_h$ the number of query heads, $n_{kv}$ the number of key/value heads, $d_h$ the head width, and $|V|$ the vocabulary size. Context window: 256,000 tokens.
+Notation follows [Inside the Transformer](https://factity.github.io/safe-ai/interp_test). $h^{(\ell)} \in \mathbb{R}^{T\times d_{\text{model}}}$ is the residual stream after layer $\ell$, $\bar h$ its normalized copy, $n_h$ the number of query heads, $n_{kv}$ the number of key/value heads, $d_h$ the head width, and $|V|$ the vocabulary size. The numbers below are read off this model's architecture diagram.
+
+| Quantity | Value |
+|---|---|
+| $d_{\text{model}}$ (embedding width) | 3,072 |
+| $L$ (decoder layers) | 14 |
+| $n_h$ (query heads) | 32 |
+| $d_{ff}$ (dense FFN width) | 6,144 |
+| Experts per MoE layer | 12 of 256 routed |
+| $d_{ff}^{(e)}$ (expert width) | 1,024 |
+| $\lvert V\rvert$ (vocabulary) | 131k |
+| Context | 256k (YaRN), 32k RoPE base |
+| KV cache per token | 16,128 values over all layers (31.5 KiB in bf16) |
+
+From the architecture diagram:
+
+- Each of the 14 logical layers has 2 MLA sublayers and 2 dense FFNs (intermediate 6,144) in sequence, plus a shortcut MoE that reads the stream after the first attention and adds its output at the end of the layer
+- MoE has 256 FFN experts plus 128 identity (zero-compute) experts; 12 are selected per token, so the active compute varies by token
+- Token + n-gram embedding: the n-gram expansion holds 31.4B parameters (46% of the total)
+- Partial RoPE in MLA, YaRN context 256k
 
 ### 1. Token embedding
 
-Each token id $x_t$ selects one row of the learned embedding matrix. No position vector is added here; position enters inside attention. A hashed n-gram embedding adds context from the preceding tokens at an early layer:
+Each token id $x_t$ selects one row of the learned embedding matrix. No position vector is added here; position enters inside attention. A hashed n-gram embedding adds context from the preceding tokens at an early layer: Here $|V| \approx$ 131k and $d_{\text{model}} = 3{,}072$.
 
 $$
 h^{(0)}_t = W_E[x_t] \in \mathbb{R}^{d_{\text{model}}}, \qquad W_E \in \mathbb{R}^{|V| \times d_{\text{model}}}
@@ -58,7 +77,7 @@ $$
 
 ### 3. Attention: MLA (multi-head latent attention)
 
-MLA (multi-head latent attention) compresses keys and values into one small latent $c^{KV}_t$ and caches only that latent. A separate, narrow key carries RoPE (the decoupled RoPE key).
+MLA (multi-head latent attention) compresses keys and values into one small latent $c^{KV}_t$ and caches only that latent. A separate, narrow key carries RoPE (the decoupled RoPE key). In this model: $n_h = 32$ heads.
 
 $$
 c^{KV}_t = \bar h_t W^{DKV} \in \mathbb{R}^{d_c},\qquad k^{C}_{t,i} = c^{KV}_t W^{UK}_i,\qquad v_{t,i} = c^{KV}_t W^{UV}_i
@@ -82,11 +101,13 @@ $$
 \mathrm{RoPE}(x, t)_{[2j,2j+1]} = \begin{pmatrix}\cos t\theta_j & -\sin t\theta_j\\ \sin t\theta_j & \cos t\theta_j\end{pmatrix}\begin{pmatrix}x_{2j}\\x_{2j+1}\end{pmatrix},\qquad \theta_j = b^{-2j/d_h}
 $$
 
+Partial RoPE (p-RoPE) rotates only a fraction of each head's channels and leaves the rest position-free.
+
 NoPE layers skip the rotation entirely. Their attention learns position only from the causal mask.
 
 ### 4. Feed-forward: SwiGLU
 
-A gated MLP: $W_1, W_3 \in \mathbb{R}^{d_{\text{model}}\times d_{ff}}$, $W_2 \in \mathbb{R}^{d_{ff}\times d_{\text{model}}}$, with no biases:
+A gated MLP: $W_1, W_3 \in \mathbb{R}^{d_{\text{model}}\times d_{ff}}$, $W_2 \in \mathbb{R}^{d_{ff}\times d_{\text{model}}}$, with no biases. Here $d_{\text{model}} = 3{,}072$, $d_{ff} = 6{,}144$. In formula form:
 
 $$
 \mathrm{FFN}(x) = \big(\mathrm{SiLU}(x W_1) \odot x W_3\big) W_2,\qquad \mathrm{SiLU}(z) = z\,\sigma(z)
@@ -94,10 +115,10 @@ $$
 
 ### 4b. Mixture of experts
 
-Each MoE layer holds $E$ expert FFNs (SwiGLU). A router scores them and sends each token to the top $k$.
+Each MoE layer holds $256$ expert FFNs (SwiGLU). A router scores them and sends each token to the top $12$. Each routed expert has width $d_{ff}^{(e)} = 1{,}024$. The router also sees 128 identity (zero-compute) experts, $\mathrm{FFN}_j(x) = x$, so a token that picks them spends less compute. The MoE is a shortcut branch: it reads the stream earlier in the block and its output is added at the end of the block, so it runs in parallel with the attention sublayers (section 5).
 
 $$
-s_j = \mathrm{softmax}_j(x\, W_r),\qquad \mathcal{T} = \mathrm{TopK}(\{s_j\}_{j=1}^{E},\, k),\qquad g_j = \frac{s_j}{\sum_{j'\in\mathcal{T}} s_{j'}}
+s_j = \mathrm{softmax}_j(x\, W_r),\qquad \mathcal{T} = \mathrm{TopK}(\{s_j\}_{j=1}^{256},\, 12),\qquad g_j = \frac{s_j}{\sum_{j'\in\mathcal{T}} s_{j'}}
 $$
 
 $$
@@ -112,15 +133,25 @@ $$
 u^{(\ell)} = h^{(\ell-1)} + \mathrm{Mix}\big(\mathrm{RMSNorm}(h^{(\ell-1)})\big),\qquad h^{(\ell)} = u^{(\ell)} + \mathrm{MoE}\big(\mathrm{RMSNorm}(u^{(\ell)})\big)
 $$
 
+### Shortcut MoE
+
+The MoE branch reads the stream part-way through the block, and its output is added only at the end, so it overlaps with the dense sublayers in between:
+
+$$
+h^{(\ell)} = \mathrm{DenseSublayers}\big(h^{(\ell-1)}\big) + \mathrm{MoE}\big(\mathrm{RMSNorm}(h^{\text{mid}})\big)
+$$
+
 ### 6. Layer stack
 
 Layer mix: **14 logical layers / 28 MLA sublayers**.
 
 $$
-h^{(L)} = \big(\mathrm{Block}_L \circ \cdots \circ \mathrm{Block}_1\big)\big(h^{(0)}\big)
+h^{(14)} = \big(\mathrm{Block}_{14} \circ \cdots \circ \mathrm{Block}_1\big)\big(h^{(0)}\big)
 $$
 
-KV cache per token (bf16, from the fact sheet): 31.5 KiB · Low. For MLA layers the cache is $d_c + d_R$ values per layer, not $2\,n_{kv} d_h$.
+KV cache per token (from the gallery's memory calculator): 16,128 cached values over all layers, 31.5 KiB in bf16.
+
+For MLA layers the cache is $d_c + d_R$ values per layer, not $2\,n_{kv} d_h$.
 
 ### 7. Unembedding and next-token probability
 

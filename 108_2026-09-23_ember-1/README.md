@@ -32,7 +32,21 @@
 <!-- math-overview:start -->
 ## Math overview
 
-Notation follows [Inside the Transformer](https://factity.github.io/safe-ai/interp_test). $h^{(\ell)} \in \mathbb{R}^{T\times d_{\text{model}}}$ is the residual stream after layer $\ell$, $\bar h$ its normalized copy, $n_h$ the number of query heads, $n_{kv}$ the number of key/value heads, $d_h$ the head width, and $|V|$ the vocabulary size. Context window: 1,048,576 tokens.
+Notation follows [Inside the Transformer](https://factity.github.io/safe-ai/interp_test). $h^{(\ell)} \in \mathbb{R}^{T\times d_{\text{model}}}$ is the residual stream after layer $\ell$, $\bar h$ its normalized copy, $n_h$ the number of query heads, $n_{kv}$ the number of key/value heads, $d_h$ the head width, and $|V|$ the vocabulary size. The numbers below are read off this model's architecture diagram.
+
+| Quantity | Value |
+|---|---|
+| $L$ (decoder layers) | 93 |
+| Dense-FFN layers before MoE | 1 |
+| Context | 1M |
+| KV cache per token | 13,824 values over all layers (27 KiB in bf16) |
+
+From the architecture diagram:
+
+- 3:1 pattern of Kimi Delta Attention and gated MLA, each followed by FFN/LatentMoE; NoPE throughout
+- Gated MLA: QK-Norm (RMSNorm on Q and on K from the latent), sigmoid output gate
+- Block Attention Residuals: 8 AttnRes blocks (7 x 12 layers + one 9-layer block); sublayer inputs are alpha-weighted mixes of the embedding, earlier block summaries and the current group sum; final block AttnRes before the last RMSNorm
+- Layer 1 dense, layers 2-93 LatentMoE; vision component omitted
 
 ### 1. Token embedding
 
@@ -76,6 +90,14 @@ Where the model uses NoPE in MLA layers, the RoPE key part is dropped, so $k_{t,
 
 The attention layers add no positional signal. Order comes only from the causal mask $M$.
 
+#### QK-Norm
+
+RMSNorm is applied per head to queries and keys before RoPE. This bounds the attention logits and stabilizes training:
+
+$$
+q \leftarrow \mathrm{RMSNorm}(q),\qquad k \leftarrow \mathrm{RMSNorm}(k)
+$$
+
 #### Output gate (gated attention)
 
 A sigmoid gate computed from the input scales each head's output element-wise before $W^O$:
@@ -110,7 +132,7 @@ $$
 
 ### 4b. Mixture of experts
 
-Each MoE layer holds $E$ expert FFNs (SwiGLU). A router scores them and sends each token to the top $k$. The first layer(s) keep a dense FFN. LatentMoE runs the routed experts in a narrower latent space, down-projecting the token first and up-projecting the expert sum:
+Each MoE layer holds $E$ expert FFNs (SwiGLU). A router scores them and sends each token to the top $k$. The first layer keeps a dense FFN. LatentMoE runs the routed experts in a narrower latent space, down-projecting the token first and up-projecting the expert sum.
 
 $$
 s_j = \mathrm{softmax}_j(x\, W_r),\qquad \mathcal{T} = \mathrm{TopK}(\{s_j\}_{j=1}^{E},\, k),\qquad g_j = \frac{s_j}{\sum_{j'\in\mathcal{T}} s_{j'}}
@@ -130,7 +152,7 @@ $$
 
 ### Block attention residuals
 
-Each block's input is a learned softmax-weighted mix of the earlier block outputs $b_0..b_{j-1}$, rather than their plain sum:
+Each sublayer input is a learned softmax-weighted mix of the earlier block outputs $b_0..b_{j-1}$ (and the current partial sum), rather than their plain sum. The layers are grouped into 8 blocks; $b_0$ is the token embedding and $b_i$ the summary of block $i$. A final block AttnRes mixes all summaries before the last norm.
 
 $$
 h^{\text{in}}_{j} = \sum_{i<j} \alpha_{j,i}\, b_i,\qquad \alpha_{j,\cdot} = \mathrm{softmax}_i\big(w_j^{\top}\,\mathrm{RMSNorm}(b_i)\big)
@@ -138,13 +160,15 @@ $$
 
 ### 6. Layer stack
 
-Layer mix: **69 KDA + 24 Gated MLA**. With a 3:1 ratio, layer $\ell$ uses full (softmax) attention when $\ell \bmod 4 = 0$, and the cheaper mixer otherwise.
+Layer mix: **69 KDA + 24 Gated MLA**. With a 3:1 ratio, layer $\ell$ uses full (softmax) attention when $\ell \bmod 4 = 0$, and the linear-time mixer otherwise.
 
 $$
-h^{(L)} = \big(\mathrm{Block}_L \circ \cdots \circ \mathrm{Block}_1\big)\big(h^{(0)}\big)
+h^{(93)} = \big(\mathrm{Block}_{93} \circ \cdots \circ \mathrm{Block}_1\big)\big(h^{(0)}\big)
 $$
 
-KV cache per token (bf16, from the fact sheet): 27 KiB · Low. For MLA layers the cache is $d_c + d_R$ values per layer, not $2\,n_{kv} d_h$. Recurrent layers keep a fixed-size state instead, whatever the context length.
+KV cache per token (from the gallery's memory calculator): 13,824 cached values over all layers, 27 KiB in bf16.
+
+For MLA layers the cache is $d_c + d_R$ values per layer, not $2\,n_{kv} d_h$. Recurrent layers keep a fixed-size state instead, whatever the context length.
 
 ### 7. Unembedding and next-token probability
 

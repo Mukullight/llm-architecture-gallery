@@ -34,11 +34,28 @@
 <!-- math-overview:start -->
 ## Math overview
 
-Notation follows [Inside the Transformer](https://factity.github.io/safe-ai/interp_test). $h^{(\ell)} \in \mathbb{R}^{T\times d_{\text{model}}}$ is the residual stream after layer $\ell$, $\bar h$ its normalized copy, $n_h$ the number of query heads, $n_{kv}$ the number of key/value heads, $d_h$ the head width, and $|V|$ the vocabulary size. Context window: 131,072 tokens.
+Notation follows [Inside the Transformer](https://factity.github.io/safe-ai/interp_test). $h^{(\ell)} \in \mathbb{R}^{T\times d_{\text{model}}}$ is the residual stream after layer $\ell$, $\bar h$ its normalized copy, $n_h$ the number of query heads, $n_{kv}$ the number of key/value heads, $d_h$ the head width, and $|V|$ the vocabulary size. The numbers below are read off this model's architecture diagram.
+
+| Quantity | Value |
+|---|---|
+| $d_{\text{model}}$ (embedding width) | 4,096 |
+| $L$ (decoder layers) | 64 |
+| $n_h$ (query heads) | 32 |
+| $n_{kv}$ (KV heads) | 8 |
+| $d_{ff}$ (dense FFN width) | 32,768 |
+| $\lvert V\rvert$ (vocabulary) | 100k |
+| Context | 131,072 |
+| Embedding / output | tied |
+| KV cache per token | 131,072 values over all layers (256 KiB in bf16) |
+
+From the architecture diagram:
+
+- Dense GQA stack with QK-Norm and RoPE
+- Very wide FFN: 8 x 4,096 = 32,768
 
 ### 1. Token embedding
 
-Each token id $x_t$ selects one row of the learned embedding matrix. No position vector is added here; position enters inside attention.
+Each token id $x_t$ selects one row of the learned embedding matrix. No position vector is added here; position enters inside attention. Here $|V| \approx$ 100k and $d_{\text{model}} = 4{,}096$.
 
 $$
 h^{(0)}_t = W_E[x_t] \in \mathbb{R}^{d_{\text{model}}}, \qquad W_E \in \mathbb{R}^{|V| \times d_{\text{model}}}
@@ -76,9 +93,17 @@ $$
 \mathrm{RoPE}(x, t)_{[2j,2j+1]} = \begin{pmatrix}\cos t\theta_j & -\sin t\theta_j\\ \sin t\theta_j & \cos t\theta_j\end{pmatrix}\begin{pmatrix}x_{2j}\\x_{2j+1}\end{pmatrix},\qquad \theta_j = b^{-2j/d_h}
 $$
 
+#### QK-Norm
+
+RMSNorm is applied per head to queries and keys before RoPE. This bounds the attention logits and stabilizes training:
+
+$$
+q \leftarrow \mathrm{RMSNorm}(q),\qquad k \leftarrow \mathrm{RMSNorm}(k)
+$$
+
 ### 4. Feed-forward: SwiGLU
 
-A gated MLP: $W_1, W_3 \in \mathbb{R}^{d_{\text{model}}\times d_{ff}}$, $W_2 \in \mathbb{R}^{d_{ff}\times d_{\text{model}}}$, with no biases:
+A gated MLP: $W_1, W_3 \in \mathbb{R}^{d_{\text{model}}\times d_{ff}}$, $W_2 \in \mathbb{R}^{d_{ff}\times d_{\text{model}}}$, with no biases. Here $d_{\text{model}} = 4{,}096$, $d_{ff} = 32{,}768$. In formula form:
 
 $$
 \mathrm{FFN}(x) = \big(\mathrm{SiLU}(x W_1) \odot x W_3\big) W_2,\qquad \mathrm{SiLU}(z) = z\,\sigma(z)
@@ -97,14 +122,20 @@ $$
 Layer mix: **64 GQA**.
 
 $$
-h^{(L)} = \big(\mathrm{Block}_L \circ \cdots \circ \mathrm{Block}_1\big)\big(h^{(0)}\big)
+h^{(64)} = \big(\mathrm{Block}_{64} \circ \cdots \circ \mathrm{Block}_1\big)\big(h^{(0)}\big)
 $$
 
-KV cache per token (bf16, from the fact sheet): 256 KiB · High. For softmax-attention layers it is $2\, n_{kv}\, d_h$ values per layer.
+KV cache per token (from the gallery's memory calculator): 131,072 cached values over all layers, 256 KiB in bf16.
+
+Every layer caches one key and one value vector per KV head:
+
+$$
+2 \cdot L \cdot n_{kv} \cdot d_h = 2 \cdot 64 \cdot 8 \cdot 128 = 131{,}072
+$$
 
 ### 7. Unembedding and next-token probability
 
-The final normalized hidden state is projected to vocabulary logits, then sampled with temperature $\tau$:
+The embedding is tied, so $W_U = W_E^{\top}$. The final normalized hidden state is projected to vocabulary logits, then sampled with temperature $\tau$:
 
 $$
 z = \mathrm{RMSNorm}\big(h^{(L)}_t\big)\, W_U \in \mathbb{R}^{|V|},\qquad P(x_{t+1} = v \mid x_{\le t}) = \frac{e^{z_v/\tau}}{\sum_{u} e^{z_u/\tau}}

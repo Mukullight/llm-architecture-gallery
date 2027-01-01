@@ -32,11 +32,27 @@
 <!-- math-overview:start -->
 ## Math overview
 
-Notation follows [Inside the Transformer](https://factity.github.io/safe-ai/interp_test). $h^{(\ell)} \in \mathbb{R}^{T\times d_{\text{model}}}$ is the residual stream after layer $\ell$, $\bar h$ its normalized copy, $n_h$ the number of query heads, $n_{kv}$ the number of key/value heads, $d_h$ the head width, and $|V|$ the vocabulary size. Context window: 1,024 tokens.
+Notation follows [Inside the Transformer](https://factity.github.io/safe-ai/interp_test). $h^{(\ell)} \in \mathbb{R}^{T\times d_{\text{model}}}$ is the residual stream after layer $\ell$, $\bar h$ its normalized copy, $n_h$ the number of query heads, $n_{kv}$ the number of key/value heads, $d_h$ the head width, and $|V|$ the vocabulary size. The numbers below are read off this model's architecture diagram.
+
+| Quantity | Value |
+|---|---|
+| $d_{\text{model}}$ (embedding width) | 1,600 |
+| $L$ (decoder layers) | 48 |
+| $n_h$ (query heads) | 25 |
+| $d_{ff}$ (dense FFN width) | 6,400 |
+| $\lvert V\rvert$ (vocabulary) | 50k |
+| Context | 1,024 |
+| Embedding / output | tied |
+| KV cache per token | 153,600 values over all layers (300 KiB in bf16) |
+
+From the architecture diagram:
+
+- Dropout after the embeddings and after each sublayer
+- Pre-LN: LayerNorm 1 before attention, LayerNorm 2 before the FFN, final LayerNorm before the tied output layer
 
 ### 1. Token embedding
 
-Each token id $x_t$ selects one row of the learned embedding matrix. A second learned table adds absolute position, followed by dropout:
+Each token id $x_t$ selects one row of the learned embedding matrix. A second learned table adds absolute position, followed by dropout: Here $|V| \approx$ 50k and $d_{\text{model}} = 1{,}600$.
 
 $$
 h^{(0)}_t = \mathrm{Dropout}\big(W_E[x_t] + W_P[t]\big), \qquad W_P \in \mathbb{R}^{T_{\max} \times d_{\text{model}}}
@@ -52,7 +68,7 @@ $$
 
 ### 3. Attention: MHA (multi-head attention)
 
-Every query head $i$ has its own key and value head ($n_{kv} = n_h$). Here $\bar h$ is the normalized residual stream and $M$ is the causal mask. GPT-2 uses one fused $W_{c\_attn} \in \mathbb{R}^{d\times 3d}$ with biases for Q, K and V.
+Every query head $i$ has its own key and value head ($n_{kv} = n_h$). Here $n_h = n_{kv} = 25$. Here $\bar h$ is the normalized residual stream and $M$ is the causal mask. GPT-2 uses one fused $W_{c\_attn} \in \mathbb{R}^{d\times 3d}$ with biases for Q, K and V.
 
 $$
 Q_i = \bar h\, W^Q_i,\quad K_{i} = \bar h\, W^K_{i},\quad V_{i} = \bar h\, W^V_{i},\qquad W^{Q,K,V} \in \mathbb{R}^{d_{\text{model}} \times d_h}
@@ -87,10 +103,16 @@ $$
 Layer mix: **48 MHA**.
 
 $$
-h^{(L)} = \big(\mathrm{Block}_L \circ \cdots \circ \mathrm{Block}_1\big)\big(h^{(0)}\big)
+h^{(48)} = \big(\mathrm{Block}_{48} \circ \cdots \circ \mathrm{Block}_1\big)\big(h^{(0)}\big)
 $$
 
-KV cache per token (bf16, from the fact sheet): 300 KiB · High. For softmax-attention layers it is $2\, n_{kv}\, d_h$ values per layer.
+KV cache per token (from the gallery's memory calculator): 153,600 cached values over all layers, 300 KiB in bf16.
+
+Every layer caches one key and one value vector per KV head:
+
+$$
+2 \cdot L \cdot n_{kv} \cdot d_h = 2 \cdot 48 \cdot 25 \cdot 64 = 153{,}600
+$$
 
 ### 7. Unembedding and next-token probability
 

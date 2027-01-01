@@ -33,11 +33,32 @@
 <!-- math-overview:start -->
 ## Math overview
 
-Notation follows [Inside the Transformer](https://factity.github.io/safe-ai/interp_test). $h^{(\ell)} \in \mathbb{R}^{T\times d_{\text{model}}}$ is the residual stream after layer $\ell$, $\bar h$ its normalized copy, $n_h$ the number of query heads, $n_{kv}$ the number of key/value heads, $d_h$ the head width, and $|V|$ the vocabulary size. Context window: 262,144 tokens.
+Notation follows [Inside the Transformer](https://factity.github.io/safe-ai/interp_test). $h^{(\ell)} \in \mathbb{R}^{T\times d_{\text{model}}}$ is the residual stream after layer $\ell$, $\bar h$ its normalized copy, $n_h$ the number of query heads, $n_{kv}$ the number of key/value heads, $d_h$ the head width, and $|V|$ the vocabulary size. The numbers below are read off this model's architecture diagram.
+
+| Quantity | Value |
+|---|---|
+| $d_{\text{model}}$ (embedding width) | 6,144 |
+| $L$ (decoder layers) | 48 |
+| $n_h$ (query heads) | 48 |
+| $n_{kv}$ (KV heads) | 12 |
+| $d_h$ (head width) | 128 |
+| $w$ (sliding window) | 2,048 tokens |
+| Experts per MoE layer | 8 of 384 routed + 2 shared |
+| $d_{\ell}$ (latent expert width) | 3,072 |
+| $\lvert V\rvert$ (vocabulary) | 128k |
+| Context | 262,144 |
+| KV cache per token | 129,024 values over all layers (252 KiB in bf16) |
+
+From the architecture diagram:
+
+- 3:1 local/global GQA + XSA with a headwise gate: 36 local layers (12 KV heads, window 2,048, half RoPE) and 12 global layers (6 KV heads, NoPE); 48 query heads of 128 dims; scaleless QK-Norm; global query log scaling past 65k
+- Every norm is 'RMSNorm + gate', including one after the embedding and the final one
+- ShortConv (kernel 4) on K, on the attention output and on the MoE output
+- All 48 blocks use Latent MoE: router picks top 8 of 384 with a QB bias, input down-projected 6,144 to 3,072, SwiGLU experts, weighted sum up-projected back; plus 2 full-width shared SwiGLU experts; ~23B of 535B active
 
 ### 1. Token embedding
 
-Each token id $x_t$ selects one row of the learned embedding matrix. No position vector is added here; position enters inside attention.
+Each token id $x_t$ selects one row of the learned embedding matrix. No position vector is added here; position enters inside attention. Here $|V| \approx$ 128k and $d_{\text{model}} = 6{,}144$.
 
 $$
 h^{(0)}_t = W_E[x_t] \in \mathbb{R}^{d_{\text{model}}}, \qquad W_E \in \mathbb{R}^{|V| \times d_{\text{model}}}
@@ -51,13 +72,19 @@ $$
 \mathrm{RMSNorm}(x) = \gamma \odot \frac{x}{\sqrt{\tfrac{1}{d}\sum_{i=1}^{d} x_i^2 + \varepsilon}}
 $$
 
+Every norm in this model is a GatedNorm: the RMSNorm output is scaled by a sigmoid gate computed from the same input.
+
+$$
+\mathrm{GatedNorm}(x) = \mathrm{RMSNorm}(x) \odot \sigma(x\, W_g)
+$$
+
 ### 3. Token mixers
 
 Marin Mochi (535B-A23B) interleaves softmax attention with linear-time mixers: *Gated GQA with exclusive self-attention (XSA). Local layers apply RoPE to half of each head, and global layers use NoPE.*.
 
 #### Attention: GQA (grouped-query attention)
 
-Query heads share key/value heads in groups: $n_h$ query heads map onto $n_{kv}$ KV heads, and query head $i$ reads KV head $g(i) = \lfloor i\, n_{kv} / n_h \rfloor$. Here $\bar h$ is the normalized residual stream and $M$ is the causal mask.
+Query heads share key/value heads in groups: $48$ query heads map onto $12$ KV heads, and query head $i$ reads KV head $g(i) = \lfloor i\, n_{kv} / n_h \rfloor$. Each head has width $d_h = 128$. Here $\bar h$ is the normalized residual stream and $M$ is the causal mask.
 
 $$
 Q_i = \bar h\, W^Q_i,\quad K_{g(i)} = \bar h\, W^K_{g(i)},\quad V_{g(i)} = \bar h\, W^V_{g(i)},\qquad W^{Q,K,V} \in \mathbb{R}^{d_{\text{model}} \times d_h}
@@ -85,7 +112,7 @@ NoPE layers skip the rotation entirely. Their attention learns position only fro
 
 #### QK-Norm
 
-RMSNorm is applied per head to queries and keys before RoPE. This bounds the attention logits and stabilizes training:
+A scaleless RMSNorm (no learned $\gamma$) is applied per head to queries and keys:
 
 $$
 q \leftarrow \mathrm{RMSNorm}(q),\qquad k \leftarrow \mathrm{RMSNorm}(k)
@@ -96,7 +123,7 @@ $$
 Sliding-window (local) layers mask every key more than $w$ positions back. Global layers keep the full causal mask:
 
 $$
-M^{\text{local}}_{ts} = \begin{cases} 0 & t - w < s \le t \\ -\infty & \text{otherwise}\end{cases}
+M^{\text{local}}_{ts} = \begin{cases} 0 & t - w < s \le t \\ -\infty & \text{otherwise}\end{cases},\qquad w = 2{,}048
 $$
 
 #### Output gate (gated attention)
@@ -133,14 +160,14 @@ $$
 
 ### 4b. Mixture of experts
 
-Each MoE layer holds $E$ expert FFNs (SwiGLU). A router scores them and sends each token to the top $k$. A shared expert always runs. LatentMoE runs the routed experts in a narrower latent space, down-projecting the token first and up-projecting the expert sum:
+Each MoE layer holds $384$ expert FFNs (SwiGLU). A router scores them and sends each token to the top $8$. 2 shared experts always run. LatentMoE runs the routed experts in a narrower latent space, down-projecting the token first and up-projecting the expert sum. Here the latent width is $d_{\ell} = 3{,}072$ (from $d_{\text{model}} = 6{,}144$). The shared expert stays at full width.
 
 $$
-s_j = \mathrm{softmax}_j(x\, W_r),\qquad \mathcal{T} = \mathrm{TopK}(\{s_j\}_{j=1}^{E},\, k),\qquad g_j = \frac{s_j}{\sum_{j'\in\mathcal{T}} s_{j'}}
+s_j = \mathrm{softmax}_j(x\, W_r),\qquad \mathcal{T} = \mathrm{TopK}(\{s_j\}_{j=1}^{384},\, 8),\qquad g_j = \frac{s_j}{\sum_{j'\in\mathcal{T}} s_{j'}}
 $$
 
 $$
-\mathrm{MoE}(x) = \Big(\sum_{j\in\mathcal{T}} g_j\, \mathrm{FFN}_j(x W_{\downarrow})\Big) W_{\uparrow} + \mathrm{FFN}_{\text{shared}}(x),\qquad W_{\downarrow} \in \mathbb{R}^{d_{\text{model}}\times d_{\ell}}
+\mathrm{MoE}(x) = \Big(\sum_{j\in\mathcal{T}} g_j\, \mathrm{FFN}_j(x W_{\downarrow})\Big) W_{\uparrow} + \sum_{m=1}^{2} \mathrm{FFN}^{\text{sh}}_m(x),\qquad W_{\downarrow} \in \mathbb{R}^{d_{\text{model}}\times d_{\ell}}
 $$
 
 ### 5. Decoder block and residual stream
@@ -148,7 +175,15 @@ $$
 $\mathrm{Mix}$ is the layer's token mixer from section 3. Pre-norm: each sublayer reads a normalized copy of the residual stream and adds its output back:
 
 $$
-u^{(\ell)} = h^{(\ell-1)} + \mathrm{Mix}\big(\mathrm{RMSNorm}(h^{(\ell-1)})\big),\qquad h^{(\ell)} = u^{(\ell)} + \mathrm{MoE}\big(\mathrm{RMSNorm}(u^{(\ell)})\big)
+u^{(\ell)} = h^{(\ell-1)} + \mathrm{Mix}\big(\mathrm{GatedNorm}(h^{(\ell-1)})\big),\qquad h^{(\ell)} = u^{(\ell)} + \mathrm{MoE}\big(\mathrm{GatedNorm}(u^{(\ell)})\big)
+$$
+
+### Short convolution on sublayer outputs
+
+A depthwise causal convolution with kernel 4 follows the attention output and the MoE output, before each residual add:
+
+$$
+h \leftarrow h + \mathrm{Conv}_4\big(F(\mathrm{Norm}(h))\big),\qquad \mathrm{Conv}_4(y)_t = \sum_{j=0}^{3} w_j \odot y_{t-j}
 $$
 
 ### 6. Layer stack
@@ -156,17 +191,17 @@ $$
 Layer mix: **36 sliding-window + 12 global GQA**.
 
 $$
-h^{(L)} = \big(\mathrm{Block}_L \circ \cdots \circ \mathrm{Block}_1\big)\big(h^{(0)}\big)
+h^{(48)} = \big(\mathrm{Block}_{48} \circ \cdots \circ \mathrm{Block}_1\big)\big(h^{(0)}\big)
 $$
 
-KV cache per token (bf16, from the fact sheet): 252 KiB · High. For softmax-attention layers it is $2\, n_{kv}\, d_h$ values per layer.
+KV cache per token (from the gallery's memory calculator): 129,024 cached values over all layers, 252 KiB in bf16.
 
 ### 7. Unembedding and next-token probability
 
 The final normalized hidden state is projected to vocabulary logits, then sampled with temperature $\tau$:
 
 $$
-z = \mathrm{RMSNorm}\big(h^{(L)}_t\big)\, W_U \in \mathbb{R}^{|V|},\qquad P(x_{t+1} = v \mid x_{\le t}) = \frac{e^{z_v/\tau}}{\sum_{u} e^{z_u/\tau}}
+z = \mathrm{GatedNorm}\big(h^{(L)}_t\big)\, W_U \in \mathbb{R}^{|V|},\qquad P(x_{t+1} = v \mid x_{\le t}) = \frac{e^{z_v/\tau}}{\sum_{u} e^{z_u/\tau}}
 $$
 
 Training minimizes next-token cross-entropy, $\mathcal{L} = -\frac{1}{T}\sum_t \log P(x_{t+1}\mid x_{\le t})$.

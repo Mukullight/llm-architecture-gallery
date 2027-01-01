@@ -33,11 +33,32 @@
 <!-- math-overview:start -->
 ## Math overview
 
-Notation follows [Inside the Transformer](https://factity.github.io/safe-ai/interp_test). $h^{(\ell)} \in \mathbb{R}^{T\times d_{\text{model}}}$ is the residual stream after layer $\ell$, $\bar h$ its normalized copy, $n_h$ the number of query heads, $n_{kv}$ the number of key/value heads, $d_h$ the head width, and $|V|$ the vocabulary size. Context window: 65,536 tokens.
+Notation follows [Inside the Transformer](https://factity.github.io/safe-ai/interp_test). $h^{(\ell)} \in \mathbb{R}^{T\times d_{\text{model}}}$ is the residual stream after layer $\ell$, $\bar h$ its normalized copy, $n_h$ the number of query heads, $n_{kv}$ the number of key/value heads, $d_h$ the head width, and $|V|$ the vocabulary size. The numbers below are read off this model's architecture diagram.
+
+| Quantity | Value |
+|---|---|
+| $d_{\text{model}}$ (embedding width) | 2,048 |
+| $L$ (decoder layers) | 27 |
+| $n_h$ (query heads) | 16 |
+| MLA KV rank $d_c$ | 512 |
+| $d_{ff}$ (dense FFN width) | 10,944 |
+| Experts per MoE layer | 6 of 64 routed + 2 shared |
+| $d_{ff}^{(e)}$ (expert width) | 1,408 |
+| Dense-FFN layers before MoE | 1 |
+| $\lvert V\rvert$ (vocabulary) | 128,896 |
+| Context | 4k pretraining, 64k with YaRN |
+| KV cache per token | 14,688 values over all layers (28.6875 KiB in bf16) |
+
+From the architecture diagram:
+
+- Gated MLA: 16 heads, KV rank 512, sigmoid gate before the output projection; partial RoPE on 32 of 128 Q/K dims
+- FarSkip-Collective: the routed experts read the block's full input rather than the post-attention stream, and the shared-expert sum is forwarded to the next attention layer early
+- Layer 1 is a dense SwiGLU layer (width 10,944); the other 26 use MoE with 6 of 64 routed experts (1,408) plus 2 fused shared experts (2,816)
+- Untied input and output embeddings; 2.8B of 16B parameters active
 
 ### 1. Token embedding
 
-Each token id $x_t$ selects one row of the learned embedding matrix. No position vector is added here; position enters inside attention.
+Each token id $x_t$ selects one row of the learned embedding matrix. No position vector is added here; position enters inside attention. Here $|V| \approx$ 128,896 and $d_{\text{model}} = 2{,}048$.
 
 $$
 h^{(0)}_t = W_E[x_t] \in \mathbb{R}^{d_{\text{model}}}, \qquad W_E \in \mathbb{R}^{|V| \times d_{\text{model}}}
@@ -53,7 +74,7 @@ $$
 
 ### 3. Attention: MLA (multi-head latent attention)
 
-MLA (multi-head latent attention) compresses keys and values into one small latent $c^{KV}_t$ and caches only that latent. A separate, narrow key carries RoPE (the decoupled RoPE key).
+MLA (multi-head latent attention) compresses keys and values into one small latent $c^{KV}_t$ and caches only that latent. A separate, narrow key carries RoPE (the decoupled RoPE key). In this model: $n_h = 16$ heads, KV latent $d_c = 512$.
 
 $$
 c^{KV}_t = \bar h_t W^{DKV} \in \mathbb{R}^{d_c},\qquad k^{C}_{t,i} = c^{KV}_t W^{UK}_i,\qquad v_{t,i} = c^{KV}_t W^{UV}_i
@@ -87,7 +108,7 @@ $$
 
 ### 4. Feed-forward: SwiGLU
 
-A gated MLP: $W_1, W_3 \in \mathbb{R}^{d_{\text{model}}\times d_{ff}}$, $W_2 \in \mathbb{R}^{d_{ff}\times d_{\text{model}}}$, with no biases:
+A gated MLP: $W_1, W_3 \in \mathbb{R}^{d_{\text{model}}\times d_{ff}}$, $W_2 \in \mathbb{R}^{d_{ff}\times d_{\text{model}}}$, with no biases. Here $d_{\text{model}} = 2{,}048$, $d_{ff} = 10{,}944$. It is used in the first 1 layer, before the MoE layers begin. In formula form:
 
 $$
 \mathrm{FFN}(x) = \big(\mathrm{SiLU}(x W_1) \odot x W_3\big) W_2,\qquad \mathrm{SiLU}(z) = z\,\sigma(z)
@@ -95,14 +116,14 @@ $$
 
 ### 4b. Mixture of experts
 
-Each MoE layer holds $E$ expert FFNs (SwiGLU). A router scores them and sends each token to the top $k$.
+Each MoE layer holds $64$ expert FFNs (SwiGLU). A router scores them and sends each token to the top $6$. 2 shared experts always run. The first layer keeps a dense FFN. Each routed expert has width $d_{ff}^{(e)} = 1{,}408$. FarSkip-Collective: the routed experts read the block input instead of the post-attention stream, so their communication overlaps with attention.
 
 $$
-s_j = \mathrm{softmax}_j(x\, W_r),\qquad \mathcal{T} = \mathrm{TopK}(\{s_j\}_{j=1}^{E},\, k),\qquad g_j = \frac{s_j}{\sum_{j'\in\mathcal{T}} s_{j'}}
+s_j = \mathrm{softmax}_j(x\, W_r),\qquad \mathcal{T} = \mathrm{TopK}(\{s_j\}_{j=1}^{64},\, 6),\qquad g_j = \frac{s_j}{\sum_{j'\in\mathcal{T}} s_{j'}}
 $$
 
 $$
-\mathrm{MoE}(x) = \sum_{j\in\mathcal{T}} g_j\, \mathrm{FFN}_j(x)
+\mathrm{MoE}(x) = \sum_{j\in\mathcal{T}} g_j\, \mathrm{FFN}_j(x) + \sum_{m=1}^{2} \mathrm{FFN}^{\text{sh}}_m(x)
 $$
 
 ### 5. Decoder block and residual stream
@@ -118,10 +139,12 @@ $$
 Layer mix: **27 gated MLA (1 dense FFN + 26 MoE)**.
 
 $$
-h^{(L)} = \big(\mathrm{Block}_L \circ \cdots \circ \mathrm{Block}_1\big)\big(h^{(0)}\big)
+h^{(27)} = \big(\mathrm{Block}_{27} \circ \cdots \circ \mathrm{Block}_1\big)\big(h^{(0)}\big)
 $$
 
-KV cache per token (bf16, from the fact sheet): 28.6875 KiB (compact MLA cache) · Low. For MLA layers the cache is $d_c + d_R$ values per layer, not $2\,n_{kv} d_h$.
+KV cache per token (from the gallery's memory calculator): 14,688 cached values over all layers, 28.6875 KiB in bf16.
+
+Each of the 27 layers stores a 512-dimensional KV latent and a 32-dimensional rotary key per token. Runtimes that store expanded keys and values use more memory. For MLA layers the cache is $d_c + d_R$ values per layer, not $2\,n_{kv} d_h$.
 
 ### 7. Unembedding and next-token probability
 

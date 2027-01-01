@@ -35,7 +35,24 @@
 <!-- math-overview:start -->
 ## Math overview
 
-Notation follows [Inside the Transformer](https://factity.github.io/safe-ai/interp_test). $h^{(\ell)} \in \mathbb{R}^{T\times d_{\text{model}}}$ is the residual stream after layer $\ell$, $\bar h$ its normalized copy, $n_h$ the number of query heads, $n_{kv}$ the number of key/value heads, $d_h$ the head width, and $|V|$ the vocabulary size. Context window: 1,000,000 tokens.
+Notation follows [Inside the Transformer](https://factity.github.io/safe-ai/interp_test). $h^{(\ell)} \in \mathbb{R}^{T\times d_{\text{model}}}$ is the residual stream after layer $\ell$, $\bar h$ its normalized copy, $n_h$ the number of query heads, $n_{kv}$ the number of key/value heads, $d_h$ the head width, and $|V|$ the vocabulary size. The numbers below are read off this model's architecture diagram.
+
+| Quantity | Value |
+|---|---|
+| $d_{\text{model}}$ (embedding width) | 8,192 |
+| $L$ (decoder layers) | 108 |
+| $n_h$ (query heads) | 64 |
+| $n_{kv}$ (KV heads) | 2 |
+| Experts per MoE layer | 22 of 512 routed + 1 shared |
+| $d_{\ell}$ (latent expert width) | 2,048 |
+| Context | 256k in config, 1M supported |
+| KV cache per token | 6,144 values over all layers (12 KiB in bf16) |
+
+From the architecture diagram:
+
+- 108-layer hybrid stack: 48 Mamba-2, 48 LatentMoE, 12 GQA attention layers (64 query heads, 2 KV heads, NoPE)
+- LatentMoE: top-22 of 512 experts chosen from the full input; down-project 8,192 to 2,048, experts run in the latent space, up-project 2,048 to 8,192, then add the shared expert
+- Adds multi-token prediction (MTP)
 
 ### 1. Token embedding
 
@@ -59,7 +76,7 @@ Nemotron 3 Ultra (550B-A55B) interleaves softmax attention with linear-time mixe
 
 #### Attention: GQA (grouped-query attention)
 
-Query heads share key/value heads in groups: $n_h$ query heads map onto $n_{kv}$ KV heads, and query head $i$ reads KV head $g(i) = \lfloor i\, n_{kv} / n_h \rfloor$. Here $\bar h$ is the normalized residual stream and $M$ is the causal mask.
+Query heads share key/value heads in groups: $64$ query heads map onto $2$ KV heads, and query head $i$ reads KV head $g(i) = \lfloor i\, n_{kv} / n_h \rfloor$. Here $\bar h$ is the normalized residual stream and $M$ is the causal mask.
 
 $$
 Q_i = \bar h\, W^Q_i,\quad K_{g(i)} = \bar h\, W^K_{g(i)},\quad V_{g(i)} = \bar h\, W^V_{g(i)},\qquad W^{Q,K,V} \in \mathbb{R}^{d_{\text{model}} \times d_h}
@@ -99,14 +116,14 @@ $$
 
 ### 4b. Mixture of experts
 
-Each MoE layer holds $E$ expert FFNs (ReLU² MLP). A router scores them and sends each token to the top $k$.
+Each MoE layer holds $512$ expert FFNs (ReLU² MLP). A router scores them and sends each token to the top $22$. A shared expert always runs. LatentMoE runs the routed experts in a narrower latent space, down-projecting the token first and up-projecting the expert sum. Here the latent width is $d_{\ell} = 2{,}048$ (from $d_{\text{model}} = 8{,}192$). The shared expert stays at full width.
 
 $$
-s_j = \mathrm{softmax}_j(x\, W_r),\qquad \mathcal{T} = \mathrm{TopK}(\{s_j\}_{j=1}^{E},\, k),\qquad g_j = \frac{s_j}{\sum_{j'\in\mathcal{T}} s_{j'}}
+s_j = \mathrm{softmax}_j(x\, W_r),\qquad \mathcal{T} = \mathrm{TopK}(\{s_j\}_{j=1}^{512},\, 22),\qquad g_j = \frac{s_j}{\sum_{j'\in\mathcal{T}} s_{j'}}
 $$
 
 $$
-\mathrm{MoE}(x) = \sum_{j\in\mathcal{T}} g_j\, \mathrm{FFN}_j(x)
+\mathrm{MoE}(x) = \Big(\sum_{j\in\mathcal{T}} g_j\, \mathrm{FFN}_j(x W_{\downarrow})\Big) W_{\uparrow} + \mathrm{FFN}_{\text{shared}}(x),\qquad W_{\downarrow} \in \mathbb{R}^{d_{\text{model}}\times d_{\ell}}
 $$
 
 ### 5. Decoder block and residual stream
@@ -122,10 +139,12 @@ $$
 Layer mix: **12 GQA + 48 Mamba-2 + 48 MoE**.
 
 $$
-h^{(L)} = \big(\mathrm{Block}_L \circ \cdots \circ \mathrm{Block}_1\big)\big(h^{(0)}\big)
+h^{(108)} = \big(\mathrm{Block}_{108} \circ \cdots \circ \mathrm{Block}_1\big)\big(h^{(0)}\big)
 $$
 
-KV cache per token (bf16, from the fact sheet): 12 KiB · Very low. For softmax-attention layers it is $2\, n_{kv}\, d_h$ values per layer. Recurrent layers keep a fixed-size state instead, whatever the context length.
+KV cache per token (from the gallery's memory calculator): 6,144 cached values over all layers, 12 KiB in bf16.
+
+Recurrent layers keep a fixed-size state instead, whatever the context length.
 
 ### 7. Unembedding and next-token probability
 

@@ -33,11 +33,26 @@
 <!-- math-overview:start -->
 ## Math overview
 
-Notation follows [Inside the Transformer](https://factity.github.io/safe-ai/interp_test). $h^{(\ell)} \in \mathbb{R}^{T\times d_{\text{model}}}$ is the residual stream after layer $\ell$, $\bar h$ its normalized copy, $n_h$ the number of query heads, $n_{kv}$ the number of key/value heads, $d_h$ the head width, and $|V|$ the vocabulary size. Context window: 65,536 tokens.
+Notation follows [Inside the Transformer](https://factity.github.io/safe-ai/interp_test). $h^{(\ell)} \in \mathbb{R}^{T\times d_{\text{model}}}$ is the residual stream after layer $\ell$, $\bar h$ its normalized copy, $n_h$ the number of query heads, $n_{kv}$ the number of key/value heads, $d_h$ the head width, and $|V|$ the vocabulary size. The numbers below are read off this model's architecture diagram.
+
+| Quantity | Value |
+|---|---|
+| $d_{\text{model}}$ (embedding width) | 2,048 |
+| $L$ (decoder layers) | 48 |
+| Experts per MoE layer | 8 of 128 routed |
+| $d_{ff}^{(e)}$ (expert width) | 768 |
+| $\lvert V\rvert$ (vocabulary) | 129k |
+| Context | 8k pretraining, 64k with YaRN |
+| KV cache per token | 49,152 values over all layers (96 KiB in bf16) |
+
+From the architecture diagram:
+
+- Pre-norm GQA with QK-Norm and RoPE
+- MoE in every block: 8 of 128 routed experts (width 768), no shared expert; 3B of 30B active
 
 ### 1. Token embedding
 
-Each token id $x_t$ selects one row of the learned embedding matrix. No position vector is added here; position enters inside attention.
+Each token id $x_t$ selects one row of the learned embedding matrix. No position vector is added here; position enters inside attention. Here $|V| \approx$ 129k and $d_{\text{model}} = 2{,}048$.
 
 $$
 h^{(0)}_t = W_E[x_t] \in \mathbb{R}^{d_{\text{model}}}, \qquad W_E \in \mathbb{R}^{|V| \times d_{\text{model}}}
@@ -93,7 +108,7 @@ $$
 
 ### 4b. Mixture of experts
 
-Each MoE layer holds $128$ expert FFNs (SwiGLU). A router scores them and sends each token to the top $8$.
+Each MoE layer holds $128$ expert FFNs (SwiGLU). A router scores them and sends each token to the top $8$. Each routed expert has width $d_{ff}^{(e)} = 768$.
 
 $$
 s_j = \mathrm{softmax}_j(x\, W_r),\qquad \mathcal{T} = \mathrm{TopK}(\{s_j\}_{j=1}^{128},\, 8),\qquad g_j = \frac{s_j}{\sum_{j'\in\mathcal{T}} s_{j'}}
@@ -116,10 +131,10 @@ $$
 Layer mix: **48 GQA**.
 
 $$
-h^{(L)} = \big(\mathrm{Block}_L \circ \cdots \circ \mathrm{Block}_1\big)\big(h^{(0)}\big)
+h^{(48)} = \big(\mathrm{Block}_{48} \circ \cdots \circ \mathrm{Block}_1\big)\big(h^{(0)}\big)
 $$
 
-KV cache per token (bf16, from the fact sheet): 96 KiB · Moderate. For softmax-attention layers it is $2\, n_{kv}\, d_h$ values per layer.
+KV cache per token (from the gallery's memory calculator): 49,152 cached values over all layers, 96 KiB in bf16.
 
 ### 7. Unembedding and next-token probability
 

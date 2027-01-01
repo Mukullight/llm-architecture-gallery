@@ -33,11 +33,31 @@
 <!-- math-overview:start -->
 ## Math overview
 
-Notation follows [Inside the Transformer](https://factity.github.io/safe-ai/interp_test). $h^{(\ell)} \in \mathbb{R}^{T\times d_{\text{model}}}$ is the residual stream after layer $\ell$, $\bar h$ its normalized copy, $n_h$ the number of query heads, $n_{kv}$ the number of key/value heads, $d_h$ the head width, and $|V|$ the vocabulary size. Context window: 1,048,576 tokens.
+Notation follows [Inside the Transformer](https://factity.github.io/safe-ai/interp_test). $h^{(\ell)} \in \mathbb{R}^{T\times d_{\text{model}}}$ is the residual stream after layer $\ell$, $\bar h$ its normalized copy, $n_h$ the number of query heads, $n_{kv}$ the number of key/value heads, $d_h$ the head width, and $|V|$ the vocabulary size. The numbers below are read off this model's architecture diagram.
+
+| Quantity | Value |
+|---|---|
+| $d_{\text{model}}$ (embedding width) | 4,096 |
+| $L$ (decoder layers) | 43 |
+| $n_h$ (query heads) | 64 |
+| Experts per MoE layer | 10 of 512 routed + 1 shared |
+| $d_{ff}^{(e)}$ (expert width) | 2,048 |
+| $d_{\ell}$ (latent expert width) | 2,048 |
+| Dense-FFN layers before MoE | 1 |
+| $\lvert V\rvert$ (vocabulary) | 201,216 |
+| Context | 128k training, 1M with YaRN |
+| KV cache per token | 4,372 values over all layers (8.53906 KiB in bf16) |
+
+From the architecture diagram:
+
+- 37 HCA layers (128x compression, 512-d heads) and 6 MLA/DSA layers (256-d heads, top-2,048); 64 heads; gated attention, QK-Norm, Virtual Head Attention (low-rank gates mixing heads)
+- mHC with 4 streams: mHC pre (4 to 1) before each sublayer, mHC post + residual after, mHC res mixing streams; 4-to-1 mHC head before the final norm
+- Layer 1 dense FFN; layers 2-43 Latent MoE: two sigmoid routers jointly pick 10 of 512 experts, input down-projected 4,096 to 2,048, RMSNorm + up-projection back; 1 full-width shared expert; experts use SiTU-GLU
+- MultiMax output; ECHO multi-token prediction reuses the last backbone layer; 14B of 280B active
 
 ### 1. Token embedding
 
-Each token id $x_t$ selects one row of the learned embedding matrix. No position vector is added here; position enters inside attention.
+Each token id $x_t$ selects one row of the learned embedding matrix. No position vector is added here; position enters inside attention. Here $|V| \approx$ 201,216 and $d_{\text{model}} = 4{,}096$.
 
 $$
 h^{(0)}_t = W_E[x_t] \in \mathbb{R}^{d_{\text{model}}}, \qquad W_E \in \mathbb{R}^{|V| \times d_{\text{model}}}
@@ -53,7 +73,7 @@ $$
 
 ### 3. Attention: MLA (multi-head latent attention)
 
-MLA (multi-head latent attention) compresses keys and values into one small latent $c^{KV}_t$ and caches only that latent. A separate, narrow key carries RoPE (the decoupled RoPE key).
+MLA (multi-head latent attention) compresses keys and values into one small latent $c^{KV}_t$ and caches only that latent. A separate, narrow key carries RoPE (the decoupled RoPE key). In this model: $n_h = 64$ heads.
 
 $$
 c^{KV}_t = \bar h_t W^{DKV} \in \mathbb{R}^{d_c},\qquad k^{C}_{t,i} = c^{KV}_t W^{UK}_i,\qquad v_{t,i} = c^{KV}_t W^{UV}_i
@@ -74,6 +94,8 @@ RoPE rotates each 2-D pair of query/key channels by an angle proportional to the
 $$
 \mathrm{RoPE}(x, t)_{[2j,2j+1]} = \begin{pmatrix}\cos t\theta_j & -\sin t\theta_j\\ \sin t\theta_j & \cos t\theta_j\end{pmatrix}\begin{pmatrix}x_{2j}\\x_{2j+1}\end{pmatrix},\qquad \theta_j = b^{-2j/d_h}
 $$
+
+Partial RoPE (p-RoPE) rotates only a fraction of each head's channels and leaves the rest position-free.
 
 #### QK-Norm
 
@@ -117,7 +139,7 @@ $$
 
 ### 4b. Mixture of experts
 
-Each MoE layer holds $512$ expert FFNs (SwiGLU). A router scores them and sends each token to the top $10$. A shared expert always runs. LatentMoE runs the routed experts in a narrower latent space, down-projecting the token first and up-projecting the expert sum:
+Each MoE layer holds $512$ expert FFNs (SwiGLU). A router scores them and sends each token to the top $10$. A shared expert always runs. The first layer keeps a dense FFN. Each routed expert has width $d_{ff}^{(e)} = 2{,}048$. LatentMoE runs the routed experts in a narrower latent space, down-projecting the token first and up-projecting the expert sum. Here the latent width is $d_{\ell} = 2{,}048$ (from $d_{\text{model}} = 4{,}096$). The shared expert stays at full width.
 
 $$
 s_j = \sigma(x\, e_j),\qquad \mathcal{T} = \mathrm{TopK}(\{s_j\}_{j=1}^{512},\, 10),\qquad g_j = \frac{s_j}{\sum_{j'\in\mathcal{T}} s_{j'}}
@@ -137,21 +159,25 @@ $$
 
 ### Manifold-constrained hyper-connections (mHC)
 
-The residual stream widens to $n$ parallel streams $H \in \mathbb{R}^{n\times d}$. Learned maps read from the streams, write to them, and mix them. The mixing matrix is kept doubly stochastic (Sinkhorn), so the signal norm stays stable:
+The residual stream widens to $n = 4$ parallel streams $H \in \mathbb{R}^{n\times d}$. Learned maps read from the streams, write to them, and mix them. The mixing matrix is kept doubly stochastic (Sinkhorn), so the signal norm stays stable:
 
 $$
 H^{(\ell)} = \mathcal{H}^{\text{res}}_\ell\, H^{(\ell-1)} + (\mathcal{H}^{\text{post}}_\ell)^{\top}\, F\big(\mathcal{H}^{\text{pre}}_\ell H^{(\ell-1)}\big),\qquad \mathcal{H}^{\text{res}}_\ell \in \text{Birkhoff polytope}
 $$
+
+Before the final norm an mHC head mixes the 4 streams back into one (4 to 1).
 
 ### 6. Layer stack
 
 Layer mix: **37 HCA + 6 MLA/DSA; 1 dense FFN + 42 latent MoE**.
 
 $$
-h^{(L)} = \big(\mathrm{Block}_L \circ \cdots \circ \mathrm{Block}_1\big)\big(h^{(0)}\big)
+h^{(43)} = \big(\mathrm{Block}_{43} \circ \cdots \circ \mathrm{Block}_1\big)\big(h^{(0)}\big)
 $$
 
-KV cache per token (bf16, from the fact sheet): 8.5390625 KiB (growing global cache only) · Very low. For MLA layers the cache is $d_c + d_R$ values per layer, not $2\,n_{kv} d_h$.
+KV cache per token (from the gallery's memory calculator): 4,372 cached values over all layers, 8.53906 KiB in bf16.
+
+The per-token estimate includes amortized 128×-compressed HCA caches, MLA latent and rotary keys, and DSA indexer keys in bf16. It excludes bounded local and compressor state and ECHO draft caches, so no total cache estimate is shown. For MLA layers the cache is $d_c + d_R$ values per layer, not $2\,n_{kv} d_h$.
 
 ### 7. Unembedding and next-token probability
 

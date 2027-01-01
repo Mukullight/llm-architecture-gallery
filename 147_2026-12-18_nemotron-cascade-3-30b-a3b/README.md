@@ -34,7 +34,23 @@
 <!-- math-overview:start -->
 ## Math overview
 
-Notation follows [Inside the Transformer](https://factity.github.io/safe-ai/interp_test). $h^{(\ell)} \in \mathbb{R}^{T\times d_{\text{model}}}$ is the residual stream after layer $\ell$, $\bar h$ its normalized copy, $n_h$ the number of query heads, $n_{kv}$ the number of key/value heads, $d_h$ the head width, and $|V|$ the vocabulary size. Context window: 1,048,576 in config tokens.
+Notation follows [Inside the Transformer](https://factity.github.io/safe-ai/interp_test). $h^{(\ell)} \in \mathbb{R}^{T\times d_{\text{model}}}$ is the residual stream after layer $\ell$, $\bar h$ its normalized copy, $n_h$ the number of query heads, $n_{kv}$ the number of key/value heads, $d_h$ the head width, and $|V|$ the vocabulary size. The numbers below are read off this model's architecture diagram.
+
+| Quantity | Value |
+|---|---|
+| $L$ (decoder layers) | 52 |
+| $n_h$ (query heads) | 32 |
+| $n_{kv}$ (KV heads) | 2 |
+| Experts per MoE layer | 6 of 128 routed + 1 shared |
+| Context | 1M in config |
+| KV cache per token | 3,072 values over all layers (6 KiB in bf16) |
+
+From the architecture diagram:
+
+- Mamba-2 and MoE are separate layers with a few GQA layers: 5 x (Mamba-MoE-Mamba-MoE-Mamba-Attn-MoE), 3 x (Mamba-MoE), 1 x (Mamba-Attn-MoE), 4 x (Mamba-MoE) = 52 layers
+- GQA with 32 Q heads and 2 KV heads, NoPE
+- Mamba-2: Linear, Conv1D, SSM state update, SiLU gate, RMSNorm, Linear
+- MoE: 6 of 128 routed experts plus 1 shared
 
 ### 1. Token embedding
 
@@ -58,7 +74,7 @@ Nemotron Cascade 3 (30B-A3B) interleaves softmax attention with linear-time mixe
 
 #### Attention: GQA (grouped-query attention)
 
-Query heads share key/value heads in groups: $n_h$ query heads map onto $n_{kv}$ KV heads, and query head $i$ reads KV head $g(i) = \lfloor i\, n_{kv} / n_h \rfloor$. Here $\bar h$ is the normalized residual stream and $M$ is the causal mask.
+Query heads share key/value heads in groups: $32$ query heads map onto $2$ KV heads, and query head $i$ reads KV head $g(i) = \lfloor i\, n_{kv} / n_h \rfloor$. Here $\bar h$ is the normalized residual stream and $M$ is the causal mask.
 
 $$
 Q_i = \bar h\, W^Q_i,\quad K_{g(i)} = \bar h\, W^K_{g(i)},\quad V_{g(i)} = \bar h\, W^V_{g(i)},\qquad W^{Q,K,V} \in \mathbb{R}^{d_{\text{model}} \times d_h}
@@ -121,10 +137,12 @@ $$
 Layer mix: **6 GQA + 23 Mamba-2 + 23 MoE**.
 
 $$
-h^{(L)} = \big(\mathrm{Block}_L \circ \cdots \circ \mathrm{Block}_1\big)\big(h^{(0)}\big)
+h^{(52)} = \big(\mathrm{Block}_{52} \circ \cdots \circ \mathrm{Block}_1\big)\big(h^{(0)}\big)
 $$
 
-KV cache per token (bf16, from the fact sheet): 6 KiB · Very low. For softmax-attention layers it is $2\, n_{kv}\, d_h$ values per layer. Recurrent layers keep a fixed-size state instead, whatever the context length.
+KV cache per token (from the gallery's memory calculator): 3,072 cached values over all layers, 6 KiB in bf16.
+
+Recurrent layers keep a fixed-size state instead, whatever the context length.
 
 ### 7. Unembedding and next-token probability
 

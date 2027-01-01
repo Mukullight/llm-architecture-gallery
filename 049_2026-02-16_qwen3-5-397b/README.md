@@ -33,11 +33,26 @@
 <!-- math-overview:start -->
 ## Math overview
 
-Notation follows [Inside the Transformer](https://factity.github.io/safe-ai/interp_test). $h^{(\ell)} \in \mathbb{R}^{T\times d_{\text{model}}}$ is the residual stream after layer $\ell$, $\bar h$ its normalized copy, $n_h$ the number of query heads, $n_{kv}$ the number of key/value heads, $d_h$ the head width, and $|V|$ the vocabulary size. Context window: 262,144 native (1,010,000 with YaRN) tokens.
+Notation follows [Inside the Transformer](https://factity.github.io/safe-ai/interp_test). $h^{(\ell)} \in \mathbb{R}^{T\times d_{\text{model}}}$ is the residual stream after layer $\ell$, $\bar h$ its normalized copy, $n_h$ the number of query heads, $n_{kv}$ the number of key/value heads, $d_h$ the head width, and $|V|$ the vocabulary size. The numbers below are read off this model's architecture diagram.
+
+| Quantity | Value |
+|---|---|
+| $d_{\text{model}}$ (embedding width) | 4,096 |
+| $L$ (decoder layers) | 60 |
+| Experts per MoE layer | 10 of 512 routed + 1 shared |
+| $\lvert V\rvert$ (vocabulary) | 248k |
+| Context | 256k native, 1M with YaRN |
+| KV cache per token | 15,360 values over all layers (30 KiB in bf16) |
+
+From the architecture diagram:
+
+- 3:1 pattern: 3 Gated DeltaNet layers, then 1 gated GQA layer, each followed by MoE
+- Gated GQA has QK-Norm and a sigmoid output gate; Gated DeltaNet has short convs, L2-normalized Q/K and a SiLU output gate
+- 512 experts, about 17B active parameters; partial RoPE only in attention layers
 
 ### 1. Token embedding
 
-Each token id $x_t$ selects one row of the learned embedding matrix. No position vector is added here; position enters inside attention.
+Each token id $x_t$ selects one row of the learned embedding matrix. No position vector is added here; position enters inside attention. Here $|V| \approx$ 248k and $d_{\text{model}} = 4{,}096$.
 
 $$
 h^{(0)}_t = W_E[x_t] \in \mathbb{R}^{d_{\text{model}}}, \qquad W_E \in \mathbb{R}^{|V| \times d_{\text{model}}}
@@ -79,6 +94,8 @@ $$
 \mathrm{RoPE}(x, t)_{[2j,2j+1]} = \begin{pmatrix}\cos t\theta_j & -\sin t\theta_j\\ \sin t\theta_j & \cos t\theta_j\end{pmatrix}\begin{pmatrix}x_{2j}\\x_{2j+1}\end{pmatrix},\qquad \theta_j = b^{-2j/d_h}
 $$
 
+Partial RoPE (p-RoPE) rotates only a fraction of each head's channels and leaves the rest position-free.
+
 #### Output gate (gated attention)
 
 A sigmoid gate computed from the input scales each head's output element-wise before $W^O$:
@@ -109,14 +126,14 @@ $$
 
 ### 4b. Mixture of experts
 
-Each MoE layer holds $512$ expert FFNs (SwiGLU). A router scores them and sends each token to the top $k$.
+Each MoE layer holds $512$ expert FFNs (SwiGLU). A router scores them and sends each token to the top $10$. A shared expert always runs.
 
 $$
-s_j = \mathrm{softmax}_j(x\, W_r),\qquad \mathcal{T} = \mathrm{TopK}(\{s_j\}_{j=1}^{512},\, k),\qquad g_j = \frac{s_j}{\sum_{j'\in\mathcal{T}} s_{j'}}
+s_j = \mathrm{softmax}_j(x\, W_r),\qquad \mathcal{T} = \mathrm{TopK}(\{s_j\}_{j=1}^{512},\, 10),\qquad g_j = \frac{s_j}{\sum_{j'\in\mathcal{T}} s_{j'}}
 $$
 
 $$
-\mathrm{MoE}(x) = \sum_{j\in\mathcal{T}} g_j\, \mathrm{FFN}_j(x)
+\mathrm{MoE}(x) = \sum_{j\in\mathcal{T}} g_j\, \mathrm{FFN}_j(x) + \mathrm{FFN}_{\text{shared}}(x)
 $$
 
 ### 5. Decoder block and residual stream
@@ -132,10 +149,12 @@ $$
 Layer mix: **15 gated attention + 45 DeltaNet**. With a 3:1 ratio, layer $\ell$ uses full (softmax) attention when $\ell \bmod 4 = 0$, and the cheaper mixer otherwise.
 
 $$
-h^{(L)} = \big(\mathrm{Block}_L \circ \cdots \circ \mathrm{Block}_1\big)\big(h^{(0)}\big)
+h^{(60)} = \big(\mathrm{Block}_{60} \circ \cdots \circ \mathrm{Block}_1\big)\big(h^{(0)}\big)
 $$
 
-KV cache per token (bf16, from the fact sheet): 30 KiB · Low. For softmax-attention layers it is $2\, n_{kv}\, d_h$ values per layer. Recurrent layers keep a fixed-size state instead, whatever the context length.
+KV cache per token (from the gallery's memory calculator): 15,360 cached values over all layers, 30 KiB in bf16.
+
+Recurrent layers keep a fixed-size state instead, whatever the context length.
 
 ### 7. Unembedding and next-token probability
 

@@ -36,11 +36,29 @@
 <!-- math-overview:start -->
 ## Math overview
 
-Notation follows [Inside the Transformer](https://factity.github.io/safe-ai/interp_test). $h^{(\ell)} \in \mathbb{R}^{T\times d_{\text{model}}}$ is the residual stream after layer $\ell$, $\bar h$ its normalized copy, $n_h$ the number of query heads, $n_{kv}$ the number of key/value heads, $d_h$ the head width, and $|V|$ the vocabulary size. Context window: 1,048,576 tokens.
+Notation follows [Inside the Transformer](https://factity.github.io/safe-ai/interp_test). $h^{(\ell)} \in \mathbb{R}^{T\times d_{\text{model}}}$ is the residual stream after layer $\ell$, $\bar h$ its normalized copy, $n_h$ the number of query heads, $n_{kv}$ the number of key/value heads, $d_h$ the head width, and $|V|$ the vocabulary size. The numbers below are read off this model's architecture diagram.
+
+| Quantity | Value |
+|---|---|
+| $d_{\text{model}}$ (embedding width) | 6,144 |
+| $L$ (decoder layers) | 78 |
+| $d_{ff}$ (dense FFN width) | 12,288 |
+| Experts per MoE layer | 8 of 256 routed + 1 shared |
+| $d_{ff}^{(e)}$ (expert width) | 2,048 |
+| Dense-FFN layers before MoE | 3 |
+| $\lvert V\rvert$ (vocabulary) | 155k |
+| Context | 1M |
+| KV cache per token | 47,616 values over all layers (93 KiB in bf16) |
+
+From the architecture diagram:
+
+- Looped stack: layers 1-26 run once, the same 28 middle layers run twice, layers 55-78 run once; 78 distinct layers, 106 layer applications
+- MLA + DeepSeek Sparse Attention with IndexShare; MRoPE
+- Layers 1-3 dense SwiGLU (width 12,288); layers 4-78 MoE with 8 of 256 routed experts (6,144 to 2,048) plus 1 shared; the router can pick a different expert set on each pass
 
 ### 1. Token embedding
 
-Each token id $x_t$ selects one row of the learned embedding matrix. No position vector is added here; position enters inside attention.
+Each token id $x_t$ selects one row of the learned embedding matrix. No position vector is added here; position enters inside attention. Here $|V| \approx$ 155k and $d_{\text{model}} = 6{,}144$.
 
 $$
 h^{(0)}_t = W_E[x_t] \in \mathbb{R}^{d_{\text{model}}}, \qquad W_E \in \mathbb{R}^{|V| \times d_{\text{model}}}
@@ -98,7 +116,7 @@ Several consecutive layers reuse the same selected set $\mathcal{S}_t$, so the i
 
 ### 4. Feed-forward: SwiGLU
 
-A gated MLP: $W_1, W_3 \in \mathbb{R}^{d_{\text{model}}\times d_{ff}}$, $W_2 \in \mathbb{R}^{d_{ff}\times d_{\text{model}}}$, with no biases:
+A gated MLP: $W_1, W_3 \in \mathbb{R}^{d_{\text{model}}\times d_{ff}}$, $W_2 \in \mathbb{R}^{d_{ff}\times d_{\text{model}}}$, with no biases. Here $d_{\text{model}} = 6{,}144$, $d_{ff} = 12{,}288$. It is used in the first 3 layers, before the MoE layers begin. In formula form:
 
 $$
 \mathrm{FFN}(x) = \big(\mathrm{SiLU}(x W_1) \odot x W_3\big) W_2,\qquad \mathrm{SiLU}(z) = z\,\sigma(z)
@@ -106,10 +124,10 @@ $$
 
 ### 4b. Mixture of experts
 
-Each MoE layer holds $256$ expert FFNs (SwiGLU). A router scores them and sends each token to the top $k$. A shared expert always runs. The first layer(s) keep a dense FFN.
+Each MoE layer holds $256$ expert FFNs (SwiGLU). A router scores them and sends each token to the top $8$. A shared expert always runs. The first 3 layers keep a dense FFN. Each routed expert has width $d_{ff}^{(e)} = 2{,}048$.
 
 $$
-s_j = \sigma(x\, e_j),\qquad \mathcal{T} = \mathrm{TopK}(\{s_j\}_{j=1}^{256},\, k),\qquad g_j = \frac{s_j}{\sum_{j'\in\mathcal{T}} s_{j'}}
+s_j = \sigma(x\, e_j),\qquad \mathcal{T} = \mathrm{TopK}(\{s_j\}_{j=1}^{256},\, 8),\qquad g_j = \frac{s_j}{\sum_{j'\in\mathcal{T}} s_{j'}}
 $$
 
 $$
@@ -126,25 +144,27 @@ $$
 
 ### Gated residuals
 
-The residual is split into several branches. Each sublayer reads a gated, normalized mix of them and writes back with its own gate:
+The residual is split into 4 branches. GR Read normalizes each branch and takes a gated average as the sublayer input; GR Write adds the output back to every branch with a scalar gate:
 
 $$
-x^{\text{in}} = \sum_{b=1}^{4} \sigma(g_b)\,\mathrm{RMSNorm}(r_b),\qquad r_b \leftarrow r_b + \sigma(g'_b)\, F(x^{\text{in}})
+x^{\text{in}} = \sum_{b=1}^{4} \sigma(g_b) \odot \mathrm{RMSNorm}(r_b),\qquad r_b \leftarrow r_b + s_b\, F(x^{\text{in}})
 $$
 
 ### Looped (recurrent-depth) stack
 
-The same block weights $\theta$ are applied for $R$ passes. Some models re-inject the input-stack output $e$ before each pass:
+The same block weights $\theta$ are applied for $R = 2$ passes. Some models re-inject the input-stack output $e$ before each pass:
 
 $$
-h^{[r]} = f_\theta\big(h^{[r-1]} (+\, e)\big),\quad r = 1..R,\qquad \text{block applications} = L \times R
+h^{[r]} = f_\theta\big(h^{[r-1]} (+\, e)\big),\quad r = 1..R,\qquad \text{block applications} = L_{\text{loop}} \times R
 $$
 
 ### 6. Layer stack
 
 Layer mix: **26 layers run once, 28 run twice, and 24 run once. The first 3 use dense FFNs and the other 75 use MoE. The 24-layer vision encoder and 1 MTP layer are separate from the decoder.**.
 
-KV cache per token (bf16, from the fact sheet): 93 KiB (growing prefix only) · Moderate. For MLA layers the cache is $d_c + d_R$ values per layer, not $2\,n_{kv} d_h$.
+KV cache per token (from the gallery's memory calculator): 47,616 cached values over all layers, 93 KiB in bf16.
+
+The 78 MLA layers and 21 independent indexers store 93 KiB per token in bf16. The 28 second-pass windows add up to 3.94 MiB per sequence. For MLA layers the cache is $d_c + d_R$ values per layer, not $2\,n_{kv} d_h$.
 
 ### 7. Unembedding and next-token probability
 

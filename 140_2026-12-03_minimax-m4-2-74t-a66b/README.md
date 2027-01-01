@@ -34,7 +34,23 @@
 <!-- math-overview:start -->
 ## Math overview
 
-Notation follows [Inside the Transformer](https://factity.github.io/safe-ai/interp_test). $h^{(\ell)} \in \mathbb{R}^{T\times d_{\text{model}}}$ is the residual stream after layer $\ell$, $\bar h$ its normalized copy, $n_h$ the number of query heads, $n_{kv}$ the number of key/value heads, $d_h$ the head width, and $|V|$ the vocabulary size. Context window: 24K native (1M with YaRN) tokens.
+Notation follows [Inside the Transformer](https://factity.github.io/safe-ai/interp_test). $h^{(\ell)} \in \mathbb{R}^{T\times d_{\text{model}}}$ is the residual stream after layer $\ell$, $\bar h$ its normalized copy, $n_h$ the number of query heads, $n_{kv}$ the number of key/value heads, $d_h$ the head width, and $|V|$ the vocabulary size. The numbers below are read off this model's architecture diagram.
+
+| Quantity | Value |
+|---|---|
+| $d_{\text{model}}$ (embedding width) | 7,168 |
+| $L$ (decoder layers) | 68 |
+| Experts per MoE layer | 4 of 384 routed + 1 shared |
+| $d_{ff}^{(e)}$ (expert width) | 5,120 |
+| Dense-FFN layers before MoE | 4 |
+| Context | 24k native, 1M with YaRN |
+| KV cache per token | 19,584 values over all layers (38.25 KiB in bf16) |
+
+From the architecture diagram:
+
+- All 68 blocks use MiniMax Sparse Attention 2 (MSA2) with QK-Norm and partial RoPE
+- Blocks 1-4 dense FFN; blocks 5-68 MoE with 4 of 384 routed experts (width 5,120) plus 1 shared; 66B of 2.74T active (2.4%)
+- Vision encoder and projector omitted
 
 ### 1. Token embedding
 
@@ -76,6 +92,8 @@ $$
 \mathrm{RoPE}(x, t)_{[2j,2j+1]} = \begin{pmatrix}\cos t\theta_j & -\sin t\theta_j\\ \sin t\theta_j & \cos t\theta_j\end{pmatrix}\begin{pmatrix}x_{2j}\\x_{2j+1}\end{pmatrix},\qquad \theta_j = b^{-2j/d_h}
 $$
 
+Partial RoPE (p-RoPE) rotates only a fraction of each head's channels and leaves the rest position-free.
+
 #### QK-Norm
 
 RMSNorm is applied per head to queries and keys before RoPE. This bounds the attention logits and stabilizes training:
@@ -104,10 +122,10 @@ $$
 
 ### 4b. Mixture of experts
 
-Each MoE layer holds $384$ expert FFNs (SwiGLU). A router scores them and sends each token to the top $k$. A shared expert always runs.
+Each MoE layer holds $384$ expert FFNs (SwiGLU). A router scores them and sends each token to the top $4$. A shared expert always runs. The first 4 layers keep a dense FFN. Each routed expert has width $d_{ff}^{(e)} = 5{,}120$.
 
 $$
-s_j = \mathrm{softmax}_j(x\, W_r),\qquad \mathcal{T} = \mathrm{TopK}(\{s_j\}_{j=1}^{384},\, k),\qquad g_j = \frac{s_j}{\sum_{j'\in\mathcal{T}} s_{j'}}
+s_j = \mathrm{softmax}_j(x\, W_r),\qquad \mathcal{T} = \mathrm{TopK}(\{s_j\}_{j=1}^{384},\, 4),\qquad g_j = \frac{s_j}{\sum_{j'\in\mathcal{T}} s_{j'}}
 $$
 
 $$
@@ -127,10 +145,12 @@ $$
 Layer mix: **68 MSA2; 4 dense FFN + 64 MoE**.
 
 $$
-h^{(L)} = \big(\mathrm{Block}_L \circ \cdots \circ \mathrm{Block}_1\big)\big(h^{(0)}\big)
+h^{(68)} = \big(\mathrm{Block}_{68} \circ \cdots \circ \mathrm{Block}_1\big)\big(h^{(0)}\big)
 $$
 
-KV cache per token (bf16, from the fact sheet): 38.25 KiB · Low. For softmax-attention layers it is $2\, n_{kv}\, d_h$ values per layer.
+KV cache per token (from the gallery's memory calculator): 19,584 cached values over all layers, 38.25 KiB in bf16.
+
+Each layer stores one shared 256-element key/value vector per token and one 128-element pooled index key per four tokens. The estimate excludes the draft model and temporary buffers.
 
 ### 7. Unembedding and next-token probability
 

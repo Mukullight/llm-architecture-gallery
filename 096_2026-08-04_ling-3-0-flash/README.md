@@ -35,7 +35,21 @@
 <!-- math-overview:start -->
 ## Math overview
 
-Notation follows [Inside the Transformer](https://factity.github.io/safe-ai/interp_test). $h^{(\ell)} \in \mathbb{R}^{T\times d_{\text{model}}}$ is the residual stream after layer $\ell$, $\bar h$ its normalized copy, $n_h$ the number of query heads, $n_{kv}$ the number of key/value heads, $d_h$ the head width, and $|V|$ the vocabulary size. Context window: 262,144 tokens.
+Notation follows [Inside the Transformer](https://factity.github.io/safe-ai/interp_test). $h^{(\ell)} \in \mathbb{R}^{T\times d_{\text{model}}}$ is the residual stream after layer $\ell$, $\bar h$ its normalized copy, $n_h$ the number of query heads, $n_{kv}$ the number of key/value heads, $d_h$ the head width, and $|V|$ the vocabulary size. The numbers below are read off this model's architecture diagram.
+
+| Quantity | Value |
+|---|---|
+| $L$ (decoder layers) | 42 |
+| Experts per MoE layer | 8 of 512 routed + 1 shared |
+| Dense-FFN layers before MoE | 2 |
+| Context | 256k (YaRN) |
+| KV cache per token | 4,032 values over all layers (7.875 KiB in bf16) |
+
+From the architecture diagram:
+
+- 5:1 pattern: layers 1-5 Kimi Delta Attention, layer 6 gated MLA, repeated 7 times (42 layers)
+- Partial RoPE only in the MLA layers; gated MLA has a latent RMSNorm and sigmoid output gate; KDA uses Conv+SiLU on Q/K/V, L2-normalized Q/K and a sigmoid gate
+- Dense FFNs in layers 1-2, MoE (512 experts, top-8 + 1 shared) in layers 3-42; 1 MTP layer not shown
 
 ### 1. Token embedding
 
@@ -81,6 +95,8 @@ $$
 \mathrm{RoPE}(x, t)_{[2j,2j+1]} = \begin{pmatrix}\cos t\theta_j & -\sin t\theta_j\\ \sin t\theta_j & \cos t\theta_j\end{pmatrix}\begin{pmatrix}x_{2j}\\x_{2j+1}\end{pmatrix},\qquad \theta_j = b^{-2j/d_h}
 $$
 
+Partial RoPE (p-RoPE) rotates only a fraction of each head's channels and leaves the rest position-free.
+
 #### Output gate (gated attention)
 
 A sigmoid gate computed from the input scales each head's output element-wise before $W^O$:
@@ -115,7 +131,7 @@ $$
 
 ### 4b. Mixture of experts
 
-Each MoE layer holds $512$ expert FFNs (SwiGLU). A router scores them and sends each token to the top $8$. A shared expert always runs.
+Each MoE layer holds $512$ expert FFNs (SwiGLU). A router scores them and sends each token to the top $8$. A shared expert always runs. The first 2 layers keep a dense FFN.
 
 $$
 s_j = \mathrm{softmax}_j(x\, W_r),\qquad \mathcal{T} = \mathrm{TopK}(\{s_j\}_{j=1}^{512},\, 8),\qquad g_j = \frac{s_j}{\sum_{j'\in\mathcal{T}} s_{j'}}
@@ -135,13 +151,15 @@ $$
 
 ### 6. Layer stack
 
-Layer mix: **35 Kimi Delta Attention + 7 gated MLA + 1 MTP layer**. With a 5:1 ratio, layer $\ell$ uses full (softmax) attention when $\ell \bmod 6 = 0$, and the cheaper mixer otherwise.
+Layer mix: **35 Kimi Delta Attention + 7 gated MLA + 1 MTP layer**. With a 5:1 ratio, layer $\ell$ uses full (softmax) attention when $\ell \bmod 6 = 0$, and the linear-time mixer otherwise.
 
 $$
-h^{(L)} = \big(\mathrm{Block}_L \circ \cdots \circ \mathrm{Block}_1\big)\big(h^{(0)}\big)
+h^{(42)} = \big(\mathrm{Block}_{42} \circ \cdots \circ \mathrm{Block}_1\big)\big(h^{(0)}\big)
 $$
 
-KV cache per token (bf16, from the fact sheet): 7.875 KiB · Very low. For MLA layers the cache is $d_c + d_R$ values per layer, not $2\,n_{kv} d_h$. Recurrent layers keep a fixed-size state instead, whatever the context length.
+KV cache per token (from the gallery's memory calculator): 4,032 cached values over all layers, 7.875 KiB in bf16.
+
+For MLA layers the cache is $d_c + d_R$ values per layer, not $2\,n_{kv} d_h$. Recurrent layers keep a fixed-size state instead, whatever the context length.
 
 ### 7. Unembedding and next-token probability
 

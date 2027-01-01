@@ -33,11 +33,31 @@
 <!-- math-overview:start -->
 ## Math overview
 
-Notation follows [Inside the Transformer](https://factity.github.io/safe-ai/interp_test). $h^{(\ell)} \in \mathbb{R}^{T\times d_{\text{model}}}$ is the residual stream after layer $\ell$, $\bar h$ its normalized copy, $n_h$ the number of query heads, $n_{kv}$ the number of key/value heads, $d_h$ the head width, and $|V|$ the vocabulary size. Context window: 262,144 tokens.
+Notation follows [Inside the Transformer](https://factity.github.io/safe-ai/interp_test). $h^{(\ell)} \in \mathbb{R}^{T\times d_{\text{model}}}$ is the residual stream after layer $\ell$, $\bar h$ its normalized copy, $n_h$ the number of query heads, $n_{kv}$ the number of key/value heads, $d_h$ the head width, and $|V|$ the vocabulary size. The numbers below are read off this model's architecture diagram.
+
+| Quantity | Value |
+|---|---|
+| $d_{\text{model}}$ (embedding width) | 2,560 |
+| $L$ (decoder layers) | 36 |
+| $n_h$ (query heads) | 16 |
+| $n_{kv}$ (KV heads) | 4 |
+| $d_h$ (head width) | 256 |
+| $w$ (sliding window) | 1,024 tokens |
+| $d_{ff}$ (dense FFN width) | 7,168 |
+| $\lvert V\rvert$ (vocabulary) | 131k |
+| Context | 262,144 |
+| KV cache per token | 114,688 values over all layers (224 KiB in bf16) |
+
+From the architecture diagram:
+
+- Looped stack: 8 input blocks, then the same 20 middle blocks applied twice, then 8 output blocks; 36 distinct blocks, 56 block applications
+- Input reinjection: before each pass the state is reset to L2norm(state + input-stack output)
+- nGPT-style normalized residuals replace the usual add-and-norm: the hidden state stays on the unit sphere; FFN uses scaled linears and an L2 norm
+- Gated GQA: 16 Q heads, 4 KV heads, head dim 256, QK-Norm, RoPE; 3:1 sliding-window:full attention with window 1,024
 
 ### 1. Token embedding
 
-Each token id $x_t$ selects one row of the learned embedding matrix. No position vector is added here; position enters inside attention.
+Each token id $x_t$ selects one row of the learned embedding matrix. No position vector is added here; position enters inside attention. Here $|V| \approx$ 131k and $d_{\text{model}} = 2{,}560$.
 
 $$
 h^{(0)}_t = W_E[x_t] \in \mathbb{R}^{d_{\text{model}}}, \qquad W_E \in \mathbb{R}^{|V| \times d_{\text{model}}}
@@ -53,7 +73,7 @@ $$
 
 ### 3. Attention: GQA (grouped-query attention)
 
-Query heads share key/value heads in groups: $n_h$ query heads map onto $n_{kv}$ KV heads, and query head $i$ reads KV head $g(i) = \lfloor i\, n_{kv} / n_h \rfloor$. Here $\bar h$ is the normalized residual stream and $M$ is the causal mask.
+Query heads share key/value heads in groups: $16$ query heads map onto $4$ KV heads, and query head $i$ reads KV head $g(i) = \lfloor i\, n_{kv} / n_h \rfloor$. Each head has width $d_h = 256$. Here $\bar h$ is the normalized residual stream and $M$ is the causal mask.
 
 $$
 Q_i = \bar h\, W^Q_i,\quad K_{g(i)} = \bar h\, W^K_{g(i)},\quad V_{g(i)} = \bar h\, W^V_{g(i)},\qquad W^{Q,K,V} \in \mathbb{R}^{d_{\text{model}} \times d_h}
@@ -85,10 +105,10 @@ $$
 
 #### Sliding-window attention
 
-In a 3:1 pattern, 3 sliding-window layers precede each global layer. Sliding-window layers mask every key more than $w$ positions back:
+Local and global layers alternate 3:1: 3 sliding-window layers for every 1 global layer. Sliding-window layers mask every key more than $w$ positions back:
 
 $$
-M^{\text{local}}_{ts} = \begin{cases} 0 & t - w < s \le t \\ -\infty & \text{otherwise}\end{cases}
+M^{\text{local}}_{ts} = \begin{cases} 0 & t - w < s \le t \\ -\infty & \text{otherwise}\end{cases},\qquad w = 1{,}024
 $$
 
 #### Output gate (gated attention)
@@ -101,7 +121,7 @@ $$
 
 ### 4. Feed-forward: SwiGLU
 
-A gated MLP: $W_1, W_3 \in \mathbb{R}^{d_{\text{model}}\times d_{ff}}$, $W_2 \in \mathbb{R}^{d_{ff}\times d_{\text{model}}}$, with no biases:
+A gated MLP: $W_1, W_3 \in \mathbb{R}^{d_{\text{model}}\times d_{ff}}$, $W_2 \in \mathbb{R}^{d_{ff}\times d_{\text{model}}}$, with no biases. Here $d_{\text{model}} = 2{,}560$, $d_{ff} = 7{,}168$. In formula form:
 
 $$
 \mathrm{FFN}(x) = \big(\mathrm{SiLU}(x W_1) \odot x W_3\big) W_2,\qquad \mathrm{SiLU}(z) = z\,\sigma(z)
@@ -109,25 +129,27 @@ $$
 
 ### 5. Decoder block and residual stream
 
-$\mathrm{Mix}$ is the layer's token mixer from section 3. Pre-norm: each sublayer reads a normalized copy of the residual stream and adds its output back:
+$\mathrm{Mix}$ is the layer's token mixer from section 3. nGPT-style normalized residuals: the hidden state stays on the unit sphere. Each sublayer moves the state toward its normalized output by a learned per-channel step $\alpha$, then renormalizes with the L2 norm:
 
 $$
-u^{(\ell)} = h^{(\ell-1)} + \mathrm{Mix}\big(\mathrm{RMSNorm}(h^{(\ell-1)})\big),\qquad h^{(\ell)} = u^{(\ell)} + \mathrm{FFN}\big(\mathrm{RMSNorm}(u^{(\ell)})\big)
+u^{(\ell)} = \mathrm{L2}\Big(h^{(\ell-1)} + \alpha_A \odot \big(\mathrm{L2}(\mathrm{Mix}(h^{(\ell-1)})) - h^{(\ell-1)}\big)\Big),\qquad h^{(\ell)} = \mathrm{L2}\Big(u^{(\ell)} + \alpha_F \odot \big(\mathrm{L2}(\mathrm{FFN}(u^{(\ell)})) - u^{(\ell)}\big)\Big)
 $$
 
 ### Looped (recurrent-depth) stack
 
-The same block weights $\theta$ are applied for $R$ passes. Some models re-inject the input-stack output $e$ before each pass:
+The same block weights $\theta$ are applied for $R = 2$ passes. Some models re-inject the input-stack output $e$ before each pass:
 
 $$
-h^{[r]} = f_\theta\big(h^{[r-1]} (+\, e)\big),\quad r = 1..R,\qquad \text{block applications} = L \times R
+h^{[r]} = f_\theta\big(h^{[r-1]} (+\, e)\big),\quad r = 1..R,\qquad \text{block applications} = L_{\text{loop}} \times R
 $$
 
 ### 6. Layer stack
 
-Layer mix: **8 input + 20 shared × 2 passes + 8 output (56 applications)**. With a 3:1 ratio, layer $\ell$ uses global/full attention when $\ell \bmod 4 = 0$, and the cheaper mixer otherwise.
+Layer mix: **8 input + 20 shared × 2 passes + 8 output (56 applications)**. With a 3:1 ratio, layer $\ell$ uses global attention when $\ell \bmod 4 = 0$, and the sliding-window attention otherwise.
 
-KV cache per token (bf16, from the fact sheet): 224 KiB · High. For softmax-attention layers it is $2\, n_{kv}\, d_h$ values per layer.
+KV cache per token (from the gallery's memory calculator): 114,688 cached values over all layers, 224 KiB in bf16.
+
+Uses the default two recurrent passes with separate caches per pass. Optional last-loop cache sharing reduces the full-retention estimate to 144 KiB per token.
 
 ### 7. Unembedding and next-token probability
 

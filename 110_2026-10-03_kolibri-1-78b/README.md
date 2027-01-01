@@ -33,11 +33,30 @@
 <!-- math-overview:start -->
 ## Math overview
 
-Notation follows [Inside the Transformer](https://factity.github.io/safe-ai/interp_test). $h^{(\ell)} \in \mathbb{R}^{T\times d_{\text{model}}}$ is the residual stream after layer $\ell$, $\bar h$ its normalized copy, $n_h$ the number of query heads, $n_{kv}$ the number of key/value heads, $d_h$ the head width, and $|V|$ the vocabulary size. Context window: 262,144 native; 1,048,576 extrapolated tokens.
+Notation follows [Inside the Transformer](https://factity.github.io/safe-ai/interp_test). $h^{(\ell)} \in \mathbb{R}^{T\times d_{\text{model}}}$ is the residual stream after layer $\ell$, $\bar h$ its normalized copy, $n_h$ the number of query heads, $n_{kv}$ the number of key/value heads, $d_h$ the head width, and $|V|$ the vocabulary size. The numbers below are read off this model's architecture diagram.
+
+| Quantity | Value |
+|---|---|
+| $d_{\text{model}}$ (embedding width) | 2,560 |
+| $L$ (decoder layers) | 50 |
+| $n_h$ (query heads) | 48 |
+| $n_{kv}$ (KV heads) | 4 |
+| $w$ (sliding window) | 512 tokens |
+| Experts per MoE layer | 6 of 384 routed + 1 shared |
+| $d_{ff}^{(e)}$ (expert width) | 512 |
+| $\lvert V\rvert$ (vocabulary) | 128k |
+| Context | 256k native, 1M unscaled |
+| KV cache per token | 51,200 values over all layers (100 KiB in bf16) |
+
+From the architecture diagram:
+
+- GQA with 48 Q heads and 4 KV heads; 4:1 sliding-window:global, window 512; RoPE in local layers, NoPE in global layers; QK-Norm
+- Sandwich norm: Pre- and Post-RMSNorm around attention and MoE
+- All 50 blocks use MoE: 6 of 384 routed experts (width 512) plus 1 shared; 3.46B of 78B active
 
 ### 1. Token embedding
 
-Each token id $x_t$ selects one row of the learned embedding matrix. No position vector is added here; position enters inside attention.
+Each token id $x_t$ selects one row of the learned embedding matrix. No position vector is added here; position enters inside attention. Here $|V| \approx$ 128k and $d_{\text{model}} = 2{,}560$.
 
 $$
 h^{(0)}_t = W_E[x_t] \in \mathbb{R}^{d_{\text{model}}}, \qquad W_E \in \mathbb{R}^{|V| \times d_{\text{model}}}
@@ -53,7 +72,7 @@ $$
 
 ### 3. Attention: GQA (grouped-query attention)
 
-Query heads share key/value heads in groups: $n_h$ query heads map onto $n_{kv}$ KV heads, and query head $i$ reads KV head $g(i) = \lfloor i\, n_{kv} / n_h \rfloor$. Here $\bar h$ is the normalized residual stream and $M$ is the causal mask.
+Query heads share key/value heads in groups: $48$ query heads map onto $4$ KV heads, and query head $i$ reads KV head $g(i) = \lfloor i\, n_{kv} / n_h \rfloor$. Here $\bar h$ is the normalized residual stream and $M$ is the causal mask.
 
 $$
 Q_i = \bar h\, W^Q_i,\quad K_{g(i)} = \bar h\, W^K_{g(i)},\quad V_{g(i)} = \bar h\, W^V_{g(i)},\qquad W^{Q,K,V} \in \mathbb{R}^{d_{\text{model}} \times d_h}
@@ -87,10 +106,10 @@ $$
 
 #### Sliding-window attention
 
-In a 4:1 pattern, 4 sliding-window layers precede each global layer. Sliding-window layers mask every key more than $w$ positions back:
+Local and global layers alternate 4:1: 4 sliding-window layers for every 1 global layer. Sliding-window layers mask every key more than $w$ positions back:
 
 $$
-M^{\text{local}}_{ts} = \begin{cases} 0 & t - w < s \le t \\ -\infty & \text{otherwise}\end{cases}
+M^{\text{local}}_{ts} = \begin{cases} 0 & t - w < s \le t \\ -\infty & \text{otherwise}\end{cases},\qquad w = 512
 $$
 
 ### 4. Feed-forward: SwiGLU
@@ -103,7 +122,7 @@ $$
 
 ### 4b. Mixture of experts
 
-Each MoE layer holds $384$ expert FFNs (SwiGLU). A router scores them and sends each token to the top $6$. A shared expert always runs.
+Each MoE layer holds $384$ expert FFNs (SwiGLU). A router scores them and sends each token to the top $6$. A shared expert always runs. Each routed expert has width $d_{ff}^{(e)} = 512$.
 
 $$
 s_j = \mathrm{softmax}_j(x\, W_r),\qquad \mathcal{T} = \mathrm{TopK}(\{s_j\}_{j=1}^{384},\, 6),\qquad g_j = \frac{s_j}{\sum_{j'\in\mathcal{T}} s_{j'}}
@@ -118,18 +137,18 @@ $$
 $\mathrm{Mix}$ is the layer's token mixer from section 3. Sandwich norm: each sublayer is normalized both before and after, then added to the residual stream:
 
 $$
-u^{(\ell)} = h^{(\ell-1)} + \mathrm{Norm}\big(\mathrm{Mix}(\mathrm{Norm}(h^{(\ell-1)}))\big),\qquad h^{(\ell)} = u^{(\ell)} + \mathrm{Norm}\big(\mathrm{FFN}(\mathrm{Norm}(u^{(\ell)}))\big)
+u^{(\ell)} = h^{(\ell-1)} + \mathrm{Norm}\big(\mathrm{Mix}(\mathrm{Norm}(h^{(\ell-1)}))\big),\qquad h^{(\ell)} = u^{(\ell)} + \mathrm{Norm}\big(\mathrm{MoE}(\mathrm{Norm}(u^{(\ell)}))\big)
 $$
 
 ### 6. Layer stack
 
-Layer mix: **40 sliding-window + 10 global GQA**. With a 4:1 ratio, layer $\ell$ uses global/full attention when $\ell \bmod 5 = 0$, and the cheaper mixer otherwise.
+Layer mix: **40 sliding-window + 10 global GQA**. With a 4:1 ratio, layer $\ell$ uses global attention when $\ell \bmod 5 = 0$, and the sliding-window attention otherwise.
 
 $$
-h^{(L)} = \big(\mathrm{Block}_L \circ \cdots \circ \mathrm{Block}_1\big)\big(h^{(0)}\big)
+h^{(50)} = \big(\mathrm{Block}_{50} \circ \cdots \circ \mathrm{Block}_1\big)\big(h^{(0)}\big)
 $$
 
-KV cache per token (bf16, from the fact sheet): 100 KiB · Moderate. For softmax-attention layers it is $2\, n_{kv}\, d_h$ values per layer.
+KV cache per token (from the gallery's memory calculator): 51,200 cached values over all layers, 100 KiB in bf16.
 
 ### 7. Unembedding and next-token probability
 

@@ -34,11 +34,31 @@
 <!-- math-overview:start -->
 ## Math overview
 
-Notation follows [Inside the Transformer](https://factity.github.io/safe-ai/interp_test). $h^{(\ell)} \in \mathbb{R}^{T\times d_{\text{model}}}$ is the residual stream after layer $\ell$, $\bar h$ its normalized copy, $n_h$ the number of query heads, $n_{kv}$ the number of key/value heads, $d_h$ the head width, and $|V|$ the vocabulary size. Context window: 262,144 tokens.
+Notation follows [Inside the Transformer](https://factity.github.io/safe-ai/interp_test). $h^{(\ell)} \in \mathbb{R}^{T\times d_{\text{model}}}$ is the residual stream after layer $\ell$, $\bar h$ its normalized copy, $n_h$ the number of query heads, $n_{kv}$ the number of key/value heads, $d_h$ the head width, and $|V|$ the vocabulary size. The numbers below are read off this model's architecture diagram.
+
+| Quantity | Value |
+|---|---|
+| $d_{\text{model}}$ (embedding width) | 4,096 |
+| $L$ (decoder layers) | 53 |
+| $n_h$ (query heads) | 80 |
+| $n_{kv}$ (KV heads) | 16 |
+| Experts per MoE layer | 8 of 384 routed + 1 shared |
+| $d_{ff}^{(e)}$ (expert width) | 1,280 |
+| Dense-FFN layers before MoE | 2 |
+| $\lvert V\rvert$ (vocabulary) | 220k |
+| Context | 256k (YaRN), 4k RoPE base |
+| KV cache per token | 271,360 values over all layers (530 KiB in bf16) |
+
+From the architecture diagram:
+
+- Grouped Differential Latent Attention (GDLA): 80 query heads, 16 KV heads and 16 noise heads; 39 sliding-window + 14 full-attention layers; partial RoPE
+- mHC mixers before and after every sublayer with 4 parallel residual streams
+- FFN gate uses a grouped PolyNorm activation in place of SiLU (intermediate 1,280)
+- First 2 blocks dense; then 1 shared + 8 of 384 routed experts, about 13B of 314B active
 
 ### 1. Token embedding
 
-Each token id $x_t$ selects one row of the learned embedding matrix. No position vector is added here; position enters inside attention.
+Each token id $x_t$ selects one row of the learned embedding matrix. No position vector is added here; position enters inside attention. Here $|V| \approx$ 220k and $d_{\text{model}} = 4{,}096$.
 
 $$
 h^{(0)}_t = W_E[x_t] \in \mathbb{R}^{d_{\text{model}}}, \qquad W_E \in \mathbb{R}^{|V| \times d_{\text{model}}}
@@ -60,7 +80,7 @@ $$
 
 ### 3. Attention: MLA (multi-head latent attention)
 
-MLA (multi-head latent attention) compresses keys and values into one small latent $c^{KV}_t$ and caches only that latent. A separate, narrow key carries RoPE (the decoupled RoPE key).
+MLA (multi-head latent attention) compresses keys and values into one small latent $c^{KV}_t$ and caches only that latent. A separate, narrow key carries RoPE (the decoupled RoPE key). In this model: $n_h = 80$ heads.
 
 $$
 c^{KV}_t = \bar h_t W^{DKV} \in \mathbb{R}^{d_c},\qquad k^{C}_{t,i} = c^{KV}_t W^{UK}_i,\qquad v_{t,i} = c^{KV}_t W^{UV}_i
@@ -84,6 +104,8 @@ $$
 \mathrm{RoPE}(x, t)_{[2j,2j+1]} = \begin{pmatrix}\cos t\theta_j & -\sin t\theta_j\\ \sin t\theta_j & \cos t\theta_j\end{pmatrix}\begin{pmatrix}x_{2j}\\x_{2j+1}\end{pmatrix},\qquad \theta_j = b^{-2j/d_h}
 $$
 
+Partial RoPE (p-RoPE) rotates only a fraction of each head's channels and leaves the rest position-free.
+
 #### Sliding-window attention
 
 In a 3:1 pattern, 3 sliding-window layers precede each global layer. Sliding-window layers mask every key more than $w$ positions back:
@@ -102,7 +124,7 @@ $$
 
 ### 4b. Mixture of experts
 
-Each MoE layer holds $384$ expert FFNs (SwiGLU). A router scores them and sends each token to the top $8$. A shared expert always runs.
+Each MoE layer holds $384$ expert FFNs (SwiGLU). A router scores them and sends each token to the top $8$. A shared expert always runs. The first 2 layers keep a dense FFN. Each routed expert has width $d_{ff}^{(e)} = 1{,}280$.
 
 $$
 s_j = \mathrm{softmax}_j(x\, W_r),\qquad \mathcal{T} = \mathrm{TopK}(\{s_j\}_{j=1}^{384},\, 8),\qquad g_j = \frac{s_j}{\sum_{j'\in\mathcal{T}} s_{j'}}
@@ -122,21 +144,25 @@ $$
 
 ### Manifold-constrained hyper-connections (mHC)
 
-The residual stream widens to $n$ parallel streams $H \in \mathbb{R}^{n\times d}$. Learned maps read from the streams, write to them, and mix them. The mixing matrix is kept doubly stochastic (Sinkhorn), so the signal norm stays stable:
+The residual stream widens to $n = 4$ parallel streams $H \in \mathbb{R}^{n\times d}$. Learned maps read from the streams, write to them, and mix them. The mixing matrix is kept doubly stochastic (Sinkhorn), so the signal norm stays stable:
 
 $$
 H^{(\ell)} = \mathcal{H}^{\text{res}}_\ell\, H^{(\ell-1)} + (\mathcal{H}^{\text{post}}_\ell)^{\top}\, F\big(\mathcal{H}^{\text{pre}}_\ell H^{(\ell-1)}\big),\qquad \mathcal{H}^{\text{res}}_\ell \in \text{Birkhoff polytope}
 $$
+
+Before the final norm an mHC head mixes the 4 streams back into one (4 to 1).
 
 ### 6. Layer stack
 
 Layer mix: **39 sliding-window + 14 full GDLA**. With a 3:1 ratio, layer $\ell$ uses global/full attention when $\ell \bmod 4 = 0$, and the cheaper mixer otherwise.
 
 $$
-h^{(L)} = \big(\mathrm{Block}_L \circ \cdots \circ \mathrm{Block}_1\big)\big(h^{(0)}\big)
+h^{(53)} = \big(\mathrm{Block}_{53} \circ \cdots \circ \mathrm{Block}_1\big)\big(h^{(0)}\big)
 $$
 
-KV cache per token (bf16, from the fact sheet): 530 KiB · Very high. For MLA layers the cache is $d_c + d_R$ values per layer, not $2\,n_{kv} d_h$.
+KV cache per token (from the gallery's memory calculator): 271,360 cached values over all layers, 530 KiB in bf16.
+
+For MLA layers the cache is $d_c + d_R$ values per layer, not $2\,n_{kv} d_h$.
 
 ### 7. Unembedding and next-token probability
 

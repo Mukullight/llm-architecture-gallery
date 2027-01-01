@@ -36,14 +36,40 @@
 <!-- math-overview:start -->
 ## Math overview
 
-Notation follows [Inside the Transformer](https://factity.github.io/safe-ai/interp_test). $h^{(\ell)} \in \mathbb{R}^{T\times d_{\text{model}}}$ is the residual stream after layer $\ell$, $\bar h$ its normalized copy, $n_h$ the number of query heads, $n_{kv}$ the number of key/value heads, $d_h$ the head width, and $|V|$ the vocabulary size. Context window: 1,048,576 tokens.
+Notation follows [Inside the Transformer](https://factity.github.io/safe-ai/interp_test). $h^{(\ell)} \in \mathbb{R}^{T\times d_{\text{model}}}$ is the residual stream after layer $\ell$, $\bar h$ its normalized copy, $n_h$ the number of query heads, $n_{kv}$ the number of key/value heads, $d_h$ the head width, and $|V|$ the vocabulary size. The numbers below are read off this model's architecture diagram.
+
+| Quantity | Value |
+|---|---|
+| $d_{\text{model}}$ (embedding width) | 8,192 |
+| $L$ (decoder layers) | 62 |
+| $n_h$ (query heads) | 128 |
+| $n_{kv}$ (KV heads) | 16 |
+| $d_h$ (head width) | 64 |
+| $w$ (sliding window) | 2,048 tokens |
+| Experts per MoE layer | 8 of 256 routed |
+| $d_{\ell}$ (latent expert width) | 4,096 |
+| $\lvert V\rvert$ (vocabulary) | 202k |
+| Context | 1M |
+| KV cache per token | 126,976 values over all layers (248 KiB in bf16) |
+
+From the architecture diagram:
+
+- Scaleless RMSNorm after the token embedding; scaleless QK-Norm
+- 3:1 local:global gated GQA: 46 local (window 2,048, RoPE) and 16 global (NoPE) layers; 128 query heads, 16 KV heads, head dim 64; attention output norm + gate
+- Each sublayer: pre-RMSNorm, sublayer, post-norm, then a learned gated blend into the residual instead of a plain add; FP32 residual stream
+- All 62 blocks use LatentMoE: sigmoid router picks 8 of 256 experts, input down-projected 8,192 to 4,096, SwiGLU experts with scaled RMSNorm, weighted sum, up-projected back; no shared expert; 42B of 816B active
+- Logit scale + softcap 20 at the output
 
 ### 1. Token embedding
 
-Each token id $x_t$ selects one row of the learned embedding matrix. No position vector is added here; position enters inside attention.
+Each token id $x_t$ selects one row of the learned embedding matrix. No position vector is added here; position enters inside attention. Here $|V| \approx$ 202k and $d_{\text{model}} = 8{,}192$. The embedding then passes through a scaleless (no learned $\gamma$) RMSNorm before the first block:
 
 $$
 h^{(0)}_t = W_E[x_t] \in \mathbb{R}^{d_{\text{model}}}, \qquad W_E \in \mathbb{R}^{|V| \times d_{\text{model}}}
+$$
+
+$$
+h^{(0)}_t \leftarrow \mathrm{RMSNorm}\big(h^{(0)}_t\big)
 $$
 
 ### 2. Normalization: RMSNorm
@@ -56,7 +82,7 @@ $$
 
 ### 3. Attention: GQA (grouped-query attention)
 
-Query heads share key/value heads in groups: $n_h$ query heads map onto $n_{kv}$ KV heads, and query head $i$ reads KV head $g(i) = \lfloor i\, n_{kv} / n_h \rfloor$. Here $\bar h$ is the normalized residual stream and $M$ is the causal mask.
+Query heads share key/value heads in groups: $128$ query heads map onto $16$ KV heads, and query head $i$ reads KV head $g(i) = \lfloor i\, n_{kv} / n_h \rfloor$. Each head has width $d_h = 64$. Here $\bar h$ is the normalized residual stream and $M$ is the causal mask.
 
 $$
 Q_i = \bar h\, W^Q_i,\quad K_{g(i)} = \bar h\, W^K_{g(i)},\quad V_{g(i)} = \bar h\, W^V_{g(i)},\qquad W^{Q,K,V} \in \mathbb{R}^{d_{\text{model}} \times d_h}
@@ -93,7 +119,7 @@ $$
 In a 3:1 pattern, 3 sliding-window layers precede each global layer. Sliding-window layers mask every key more than $w$ positions back:
 
 $$
-M^{\text{local}}_{ts} = \begin{cases} 0 & t - w < s \le t \\ -\infty & \text{otherwise}\end{cases}
+M^{\text{local}}_{ts} = \begin{cases} 0 & t - w < s \le t \\ -\infty & \text{otherwise}\end{cases},\qquad w = 2{,}048
 $$
 
 #### Output gate (gated attention)
@@ -114,10 +140,10 @@ $$
 
 ### 4b. Mixture of experts
 
-Each MoE layer holds $256$ expert FFNs (SwiGLU). A router scores them and sends each token to the top $8$. LatentMoE runs the routed experts in a narrower latent space, down-projecting the token first and up-projecting the expert sum:
+Each MoE layer holds $256$ expert FFNs (SwiGLU). A router scores them and sends each token to the top $8$. LatentMoE runs the routed experts in a narrower latent space, down-projecting the token first and up-projecting the expert sum. Here the latent width is $d_{\ell} = 4{,}096$ (from $d_{\text{model}} = 8{,}192$).
 
 $$
-s_j = \mathrm{softmax}_j(x\, W_r),\qquad \mathcal{T} = \mathrm{TopK}(\{s_j\}_{j=1}^{256},\, 8),\qquad g_j = \frac{s_j}{\sum_{j'\in\mathcal{T}} s_{j'}}
+s_j = \sigma(x\, e_j),\qquad \mathcal{T} = \mathrm{TopK}(\{s_j\}_{j=1}^{256},\, 8),\qquad g_j = \frac{s_j}{\sum_{j'\in\mathcal{T}} s_{j'}}
 $$
 
 $$
@@ -132,15 +158,23 @@ $$
 u^{(\ell)} = h^{(\ell-1)} + \mathrm{Mix}\big(\mathrm{RMSNorm}(h^{(\ell-1)})\big),\qquad h^{(\ell)} = u^{(\ell)} + \mathrm{MoE}\big(\mathrm{RMSNorm}(u^{(\ell)})\big)
 $$
 
+### Gated residual blend
+
+The residual add is a learned gated blend rather than a plain sum. Each sublayer has its own gate vector $g$:
+
+$$
+h \leftarrow h + g \odot \mathrm{Norm}\big(F(\mathrm{Norm}(h))\big),\qquad g \text{ learned}
+$$
+
 ### 6. Layer stack
 
 Layer mix: **46 sliding-window + 16 global gated GQA**. With a 3:1 ratio, layer $\ell$ uses global/full attention when $\ell \bmod 4 = 0$, and the cheaper mixer otherwise.
 
 $$
-h^{(L)} = \big(\mathrm{Block}_L \circ \cdots \circ \mathrm{Block}_1\big)\big(h^{(0)}\big)
+h^{(62)} = \big(\mathrm{Block}_{62} \circ \cdots \circ \mathrm{Block}_1\big)\big(h^{(0)}\big)
 $$
 
-KV cache per token (bf16, from the fact sheet): 248 KiB · High. For softmax-attention layers it is $2\, n_{kv}\, d_h$ values per layer.
+KV cache per token (from the gallery's memory calculator): 126,976 cached values over all layers, 248 KiB in bf16.
 
 ### 7. Unembedding and next-token probability
 
@@ -148,6 +182,12 @@ The final normalized hidden state is projected to vocabulary logits, then sample
 
 $$
 z = \mathrm{RMSNorm}\big(h^{(L)}_t\big)\, W_U \in \mathbb{R}^{|V|},\qquad P(x_{t+1} = v \mid x_{\le t}) = \frac{e^{z_v/\tau}}{\sum_{u} e^{z_u/\tau}}
+$$
+
+Logits are soft-capped at $c = 20$ before the softmax:
+
+$$
+z \leftarrow c \tanh(z / c)
 $$
 
 Training minimizes next-token cross-entropy, $\mathcal{L} = -\frac{1}{T}\sum_t \log P(x_{t+1}\mid x_{\le t})$.

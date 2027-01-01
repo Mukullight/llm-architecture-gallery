@@ -34,11 +34,29 @@
 <!-- math-overview:start -->
 ## Math overview
 
-Notation follows [Inside the Transformer](https://factity.github.io/safe-ai/interp_test). $h^{(\ell)} \in \mathbb{R}^{T\times d_{\text{model}}}$ is the residual stream after layer $\ell$, $\bar h$ its normalized copy, $n_h$ the number of query heads, $n_{kv}$ the number of key/value heads, $d_h$ the head width, and $|V|$ the vocabulary size. Context window: 262,144 (Instruct, Agent, and Blender), 8,192 (Base) tokens.
+Notation follows [Inside the Transformer](https://factity.github.io/safe-ai/interp_test). $h^{(\ell)} \in \mathbb{R}^{T\times d_{\text{model}}}$ is the residual stream after layer $\ell$, $\bar h$ its normalized copy, $n_h$ the number of query heads, $n_{kv}$ the number of key/value heads, $d_h$ the head width, and $|V|$ the vocabulary size. The numbers below are read off this model's architecture diagram.
+
+| Quantity | Value |
+|---|---|
+| $d_{\text{model}}$ (embedding width) | 4,096 |
+| $L$ (decoder layers) | 32 |
+| $n_h$ (query heads) | 24 |
+| MLA query rank $d_c'$ | 1,536 |
+| MLA KV rank $d_c$ | 512 |
+| $d_{ff}$ (dense FFN width) | 12,288 |
+| $\lvert V\rvert$ (vocabulary) | 248,320 |
+| Context | 8,192 (Base), 262,144 (Instruct) |
+| KV cache per token | 2,880 values over all layers (5.625 KiB in bf16) |
+
+From the architecture diagram:
+
+- Three stages, all in a 3:1 pattern of Gated DeltaNet + SwiGLU and MLA + SwiGLU: token encoder (8 layers: 6 GDN + 2 MLA), concept predictor (16 layers: 12 GDN + 4 MLA), token decoder (8 layers: 6 GDN + 2 MLA)
+- Next Concept Prediction: encoder states are mean-pooled over groups of 4 tokens (1,024 concepts for 4,096 tokens); the predictor output is quantized with 32 codebooks into one concept vector, shifted and repeated 4 times, and added back to the token states; the decoder then generates the next 4 tokens one at a time
+- Gated DeltaNet: 16 Q/K heads and 32 V heads of size 128; MLA: 24 heads, query rank 1,536, KV rank 512; dense SwiGLU width 12,288
 
 ### 1. Token embedding
 
-Each token id $x_t$ selects one row of the learned embedding matrix. No position vector is added here; position enters inside attention.
+Each token id $x_t$ selects one row of the learned embedding matrix. No position vector is added here; position enters inside attention. Here $|V| \approx$ 248,320 and $d_{\text{model}} = 4{,}096$.
 
 $$
 h^{(0)}_t = W_E[x_t] \in \mathbb{R}^{d_{\text{model}}}, \qquad W_E \in \mathbb{R}^{|V| \times d_{\text{model}}}
@@ -58,7 +76,7 @@ Sage-NCP-Preview (9B) interleaves softmax attention with linear-time mixers: *Th
 
 #### Attention: MLA (multi-head latent attention)
 
-MLA (multi-head latent attention) compresses keys and values into one small latent $c^{KV}_t$ and caches only that latent. A separate, narrow key carries RoPE (the decoupled RoPE key).
+MLA (multi-head latent attention) compresses keys and values into one small latent $c^{KV}_t$ and caches only that latent. A separate, narrow key carries RoPE (the decoupled RoPE key). In this model: $n_h = 24$ heads, KV latent $d_c = 512$, query latent $d_c' = 1{,}536$.
 
 $$
 c^{KV}_t = \bar h_t W^{DKV} \in \mathbb{R}^{d_c},\qquad k^{C}_{t,i} = c^{KV}_t W^{UK}_i,\qquad v_{t,i} = c^{KV}_t W^{UV}_i
@@ -110,7 +128,7 @@ $$
 
 ### 4. Feed-forward: SwiGLU
 
-A gated MLP: $W_1, W_3 \in \mathbb{R}^{d_{\text{model}}\times d_{ff}}$, $W_2 \in \mathbb{R}^{d_{ff}\times d_{\text{model}}}$, with no biases:
+A gated MLP: $W_1, W_3 \in \mathbb{R}^{d_{\text{model}}\times d_{ff}}$, $W_2 \in \mathbb{R}^{d_{ff}\times d_{\text{model}}}$, with no biases. Here $d_{\text{model}} = 4{,}096$, $d_{ff} = 12{,}288$. In formula form:
 
 $$
 \mathrm{FFN}(x) = \big(\mathrm{SiLU}(x W_1) \odot x W_3\big) W_2,\qquad \mathrm{SiLU}(z) = z\,\sigma(z)
@@ -124,15 +142,21 @@ $$
 u^{(\ell)} = h^{(\ell-1)} + \mathrm{Mix}\big(\mathrm{RMSNorm}(h^{(\ell-1)})\big),\qquad h^{(\ell)} = u^{(\ell)} + \mathrm{FFN}\big(\mathrm{RMSNorm}(u^{(\ell)})\big)
 $$
 
+### Next concept prediction
+
+An encoder produces token states $h^{\text{enc}}_t$. Groups of 4 are mean-pooled into concepts; a predictor stack forecasts the next concept, which is quantized with 32 codebooks, repeated over the 4 positions it covers and added back before the token decoder:
+
+$$
+c_j = \tfrac14 \sum_{t=4j}^{4j+3} h^{\text{enc}}_t,\qquad \hat c_{j+1} = \mathrm{Quant}_{32}\big(\mathrm{Pred}(c_{\le j})\big),\qquad h^{\text{dec}}_t = h^{\text{enc}}_t + \hat c_{\lfloor t/4 \rfloor}
+$$
+
 ### 6. Layer stack
 
-Layer mix: **24 Gated DeltaNet + 8 MLA across an 8-layer token encoder, a 16-layer concept predictor, and an 8-layer token decoder**.
+Layer mix: **24 Gated DeltaNet + 8 MLA across an 8-layer token encoder, a 16-layer concept predictor, and an 8-layer token decoder**. With a 3:1 ratio, layer $\ell$ uses full (softmax) attention when $\ell \bmod 4 = 0$, and the linear-time mixer otherwise.
 
-$$
-h^{(L)} = \big(\mathrm{Block}_L \circ \cdots \circ \mathrm{Block}_1\big)\big(h^{(0)}\big)
-$$
+KV cache per token (from the gallery's memory calculator): 2,880 cached values over all layers, 5.625 KiB in bf16.
 
-KV cache per token (bf16, from the fact sheet): 5.625 KiB (compact MLA cache, averaged over four tokens) · Very low. For MLA layers the cache is $d_c + d_R$ values per layer, not $2\,n_{kv} d_h$. Recurrent layers keep a fixed-size state instead, whatever the context length.
+Four MLA layers cache one 512-element latent vector and one 64-element rotary key per token. The other four do this once per four tokens. The estimate excludes normalization scales and fixed recurrent state. For MLA layers the cache is $d_c + d_R$ values per layer, not $2\,n_{kv} d_h$. Recurrent layers keep a fixed-size state instead, whatever the context length.
 
 ### 7. Unembedding and next-token probability
 

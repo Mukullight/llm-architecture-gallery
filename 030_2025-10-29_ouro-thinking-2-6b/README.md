@@ -33,11 +33,29 @@
 <!-- math-overview:start -->
 ## Math overview
 
-Notation follows [Inside the Transformer](https://factity.github.io/safe-ai/interp_test). $h^{(\ell)} \in \mathbb{R}^{T\times d_{\text{model}}}$ is the residual stream after layer $\ell$, $\bar h$ its normalized copy, $n_h$ the number of query heads, $n_{kv}$ the number of key/value heads, $d_h$ the head width, and $|V|$ the vocabulary size. Context window: 65,536 tokens.
+Notation follows [Inside the Transformer](https://factity.github.io/safe-ai/interp_test). $h^{(\ell)} \in \mathbb{R}^{T\times d_{\text{model}}}$ is the residual stream after layer $\ell$, $\bar h$ its normalized copy, $n_h$ the number of query heads, $n_{kv}$ the number of key/value heads, $d_h$ the head width, and $|V|$ the vocabulary size. The numbers below are read off this model's architecture diagram.
+
+| Quantity | Value |
+|---|---|
+| $d_{\text{model}}$ (embedding width) | 2,048 |
+| $L$ (decoder layers) | 48 |
+| $n_h$ (query heads) | 16 |
+| $n_{kv}$ (KV heads) | 16 |
+| $d_h$ (head width) | 128 |
+| $d_{ff}$ (dense FFN width) | 5,632 |
+| $\lvert V\rvert$ (vocabulary) | 49k |
+| Context | 32k SFT, 64k in config |
+| KV cache per token | 786,432 values over all layers (1.50 MiB in bf16) |
+
+From the architecture diagram:
+
+- 48 distinct layers run 4 times with the same weights (1 regular + 3 recurrent passes), 192 layer applications
+- A learned exit gate picks which pass produces the output; training used 1-4 passes
+- Sandwich norm: Pre- and Post-RMSNorm around attention and FFN
 
 ### 1. Token embedding
 
-Each token id $x_t$ selects one row of the learned embedding matrix. No position vector is added here; position enters inside attention.
+Each token id $x_t$ selects one row of the learned embedding matrix. No position vector is added here; position enters inside attention. Here $|V| \approx$ 49k and $d_{\text{model}} = 2{,}048$.
 
 $$
 h^{(0)}_t = W_E[x_t] \in \mathbb{R}^{d_{\text{model}}}, \qquad W_E \in \mathbb{R}^{|V| \times d_{\text{model}}}
@@ -53,7 +71,7 @@ $$
 
 ### 3. Attention: MHA (multi-head attention)
 
-Every query head $i$ has its own key and value head ($n_{kv} = n_h$). Here $\bar h$ is the normalized residual stream and $M$ is the causal mask.
+Every query head $i$ has its own key and value head ($n_{kv} = n_h$). Here $n_h = n_{kv} = 16$. Each head has width $d_h = 128$. Here $\bar h$ is the normalized residual stream and $M$ is the causal mask.
 
 $$
 Q_i = \bar h\, W^Q_i,\quad K_{i} = \bar h\, W^K_{i},\quad V_{i} = \bar h\, W^V_{i},\qquad W^{Q,K,V} \in \mathbb{R}^{d_{\text{model}} \times d_h}
@@ -77,7 +95,7 @@ $$
 
 ### 4. Feed-forward: SwiGLU
 
-A gated MLP: $W_1, W_3 \in \mathbb{R}^{d_{\text{model}}\times d_{ff}}$, $W_2 \in \mathbb{R}^{d_{ff}\times d_{\text{model}}}$, with no biases:
+A gated MLP: $W_1, W_3 \in \mathbb{R}^{d_{\text{model}}\times d_{ff}}$, $W_2 \in \mathbb{R}^{d_{ff}\times d_{\text{model}}}$, with no biases. Here $d_{\text{model}} = 2{,}048$, $d_{ff} = 5{,}632$. In formula form:
 
 $$
 \mathrm{FFN}(x) = \big(\mathrm{SiLU}(x W_1) \odot x W_3\big) W_2,\qquad \mathrm{SiLU}(z) = z\,\sigma(z)
@@ -93,17 +111,17 @@ $$
 
 ### Looped (recurrent-depth) stack
 
-The same block weights $\theta$ are applied for $R$ passes. Some models re-inject the input-stack output $e$ before each pass:
+The same block weights $\theta$ are applied for $R = 4$ passes. Some models re-inject the input-stack output $e$ before each pass:
 
 $$
-h^{[r]} = f_\theta\big(h^{[r-1]} (+\, e)\big),\quad r = 1..R,\qquad \text{block applications} = L \times R
+h^{[r]} = f_\theta\big(h^{[r-1]} (+\, e)\big),\quad r = 1..R,\qquad \text{block applications} = L_{\text{loop}} \times R
 $$
 
 ### 6. Layer stack
 
 Layer mix: **48 shared MHA layers × 4 passes**.
 
-KV cache per token (bf16, from the fact sheet): 1.5 MiB · Very high. For softmax-attention layers it is $2\, n_{kv}\, d_h$ values per layer.
+KV cache per token (from the gallery's memory calculator): 786,432 cached values over all layers, 1.50 MiB in bf16.
 
 ### 7. Unembedding and next-token probability
 

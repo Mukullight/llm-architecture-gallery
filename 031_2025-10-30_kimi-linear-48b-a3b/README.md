@@ -33,7 +33,19 @@
 <!-- math-overview:start -->
 ## Math overview
 
-Notation follows [Inside the Transformer](https://factity.github.io/safe-ai/interp_test). $h^{(\ell)} \in \mathbb{R}^{T\times d_{\text{model}}}$ is the residual stream after layer $\ell$, $\bar h$ its normalized copy, $n_h$ the number of query heads, $n_{kv}$ the number of key/value heads, $d_h$ the head width, and $|V|$ the vocabulary size. Context window: 1,048,576 tokens.
+Notation follows [Inside the Transformer](https://factity.github.io/safe-ai/interp_test). $h^{(\ell)} \in \mathbb{R}^{T\times d_{\text{model}}}$ is the residual stream after layer $\ell$, $\bar h$ its normalized copy, $n_h$ the number of query heads, $n_{kv}$ the number of key/value heads, $d_h$ the head width, and $|V|$ the vocabulary size. The numbers below are read off this model's architecture diagram.
+
+| Quantity | Value |
+|---|---|
+| $L$ (decoder layers) | 27 |
+| Context | 1M |
+| KV cache per token | 4,032 values over all layers (7.875 KiB in bf16) |
+
+From the architecture diagram:
+
+- 20 KDA layers and 7 MLA layers; MLA sits at layers 4, 8, 12, 16, 20, 24, 27
+- MLA layers use NoPE; the KV latent passes a latent RMSNorm before the K and V up-projections, plus a 64-d key part
+- KDA: Q, K, V pass a short conv and SiLU; Q and K are L2-normalized; alpha and beta from linear projections; output is RMSNorm'd and multiplied by a sigmoid gate
 
 ### 1. Token embedding
 
@@ -114,10 +126,12 @@ $$
 Layer mix: **7 MLA + 20 Kimi Delta Attention**. With a 3:1 ratio, layer $\ell$ uses full (softmax) attention when $\ell \bmod 4 = 0$, and the cheaper mixer otherwise.
 
 $$
-h^{(L)} = \big(\mathrm{Block}_L \circ \cdots \circ \mathrm{Block}_1\big)\big(h^{(0)}\big)
+h^{(27)} = \big(\mathrm{Block}_{27} \circ \cdots \circ \mathrm{Block}_1\big)\big(h^{(0)}\big)
 $$
 
-KV cache per token (bf16, from the fact sheet): 7.875 KiB · Very low. For MLA layers the cache is $d_c + d_R$ values per layer, not $2\,n_{kv} d_h$. Recurrent layers keep a fixed-size state instead, whatever the context length.
+KV cache per token (from the gallery's memory calculator): 4,032 cached values over all layers, 7.875 KiB in bf16.
+
+For MLA layers the cache is $d_c + d_R$ values per layer, not $2\,n_{kv} d_h$. Recurrent layers keep a fixed-size state instead, whatever the context length.
 
 ### 7. Unembedding and next-token probability
 

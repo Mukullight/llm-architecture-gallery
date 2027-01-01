@@ -36,7 +36,23 @@
 <!-- math-overview:start -->
 ## Math overview
 
-Notation follows [Inside the Transformer](https://factity.github.io/safe-ai/interp_test). $h^{(\ell)} \in \mathbb{R}^{T\times d_{\text{model}}}$ is the residual stream after layer $\ell$, $\bar h$ its normalized copy, $n_h$ the number of query heads, $n_{kv}$ the number of key/value heads, $d_h$ the head width, and $|V|$ the vocabulary size. Context window: 1,048,576 tokens.
+Notation follows [Inside the Transformer](https://factity.github.io/safe-ai/interp_test). $h^{(\ell)} \in \mathbb{R}^{T\times d_{\text{model}}}$ is the residual stream after layer $\ell$, $\bar h$ its normalized copy, $n_h$ the number of query heads, $n_{kv}$ the number of key/value heads, $d_h$ the head width, and $|V|$ the vocabulary size. The numbers below are read off this model's architecture diagram.
+
+| Quantity | Value |
+|---|---|
+| $d_{\text{model}}$ (embedding width) | 4,096 |
+| $L$ (decoder layers) | 88 |
+| Experts per MoE layer | 22 of 512 routed + 1 shared |
+| $d_{\ell}$ (latent expert width) | 1,024 |
+| Context | 1M |
+| KV cache per token | 4,096 values over all layers (8 KiB in bf16) |
+
+From the architecture diagram:
+
+- 88-layer hybrid stack of separate layers: 40 Mamba-2, 40 LatentMoE, 8 GQA attention (NoPE)
+- LatentMoE: router selects 22 of 512 experts; the input is down-projected 4,096 to 1,024, experts run in the latent, combined, up-projected back to 4,096, plus a shared expert on the full input
+- Mamba-2: Linear, Conv1D, SSM state update, SiLU gate, RMSNorm, Linear
+- MTP layers and vision encoder omitted
 
 ### 1. Token embedding
 
@@ -100,7 +116,7 @@ $$
 
 ### 4b. Mixture of experts
 
-Each MoE layer holds $512$ expert FFNs (ReLU² MLP). A router scores them and sends each token to the top $22$. A shared expert always runs. LatentMoE runs the routed experts in a narrower latent space, down-projecting the token first and up-projecting the expert sum:
+Each MoE layer holds $512$ expert FFNs (ReLU² MLP). A router scores them and sends each token to the top $22$. A shared expert always runs. LatentMoE runs the routed experts in a narrower latent space, down-projecting the token first and up-projecting the expert sum. Here the latent width is $d_{\ell} = 1{,}024$ (from $d_{\text{model}} = 4{,}096$). The shared expert stays at full width.
 
 $$
 s_j = \mathrm{softmax}_j(x\, W_r),\qquad \mathcal{T} = \mathrm{TopK}(\{s_j\}_{j=1}^{512},\, 22),\qquad g_j = \frac{s_j}{\sum_{j'\in\mathcal{T}} s_{j'}}
@@ -123,10 +139,12 @@ $$
 Layer mix: **8 GQA + 40 Mamba-2 + 40 LatentMoE; GQA + MoE MTP predictor**.
 
 $$
-h^{(L)} = \big(\mathrm{Block}_L \circ \cdots \circ \mathrm{Block}_1\big)\big(h^{(0)}\big)
+h^{(88)} = \big(\mathrm{Block}_{88} \circ \cdots \circ \mathrm{Block}_1\big)\big(h^{(0)}\big)
 $$
 
-KV cache per token (bf16, from the fact sheet): 8 KiB · Very low. For softmax-attention layers it is $2\, n_{kv}\, d_h$ values per layer. Recurrent layers keep a fixed-size state instead, whatever the context length.
+KV cache per token (from the gallery's memory calculator): 4,096 cached values over all layers, 8 KiB in bf16.
+
+Recurrent layers keep a fixed-size state instead, whatever the context length.
 
 ### 7. Unembedding and next-token probability
 

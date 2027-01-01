@@ -35,14 +35,39 @@
 <!-- math-overview:start -->
 ## Math overview
 
-Notation follows [Inside the Transformer](https://factity.github.io/safe-ai/interp_test). $h^{(\ell)} \in \mathbb{R}^{T\times d_{\text{model}}}$ is the residual stream after layer $\ell$, $\bar h$ its normalized copy, $n_h$ the number of query heads, $n_{kv}$ the number of key/value heads, $d_h$ the head width, and $|V|$ the vocabulary size. Context window: 1,048,576 tokens.
+Notation follows [Inside the Transformer](https://factity.github.io/safe-ai/interp_test). $h^{(\ell)} \in \mathbb{R}^{T\times d_{\text{model}}}$ is the residual stream after layer $\ell$, $\bar h$ its normalized copy, $n_h$ the number of query heads, $n_{kv}$ the number of key/value heads, $d_h$ the head width, and $|V|$ the vocabulary size. The numbers below are read off this model's architecture diagram.
+
+| Quantity | Value |
+|---|---|
+| $d_{\text{model}}$ (embedding width) | 2,304 |
+| $L$ (decoder layers) | 24 |
+| $n_h$ (query heads) | 24 |
+| $n_{kv}$ (KV heads) | 8 |
+| $w$ (sliding window) | 1,024 tokens |
+| Experts per MoE layer | 8 of 128 routed |
+| $d_{ff}^{(e)}$ (expert width) | 1,152 |
+| $\lvert V\rvert$ (vocabulary) | 200,058 |
+| Context | 1M |
+| KV cache per token | 98,304 values over all layers (192 KiB in bf16) |
+
+From the architecture diagram:
+
+- Looped stack: layers 1-6 run once, the same 12 middle layers run 3 passes (gated message on passes 2-3), layers 19-24 run once; 24 distinct layers, 48 applications
+- Gated GQA: 24 query heads, 8 KV heads, 5 local (window 1,024) then 1 global; learned relative-position bias, K/V short convs, Q/K L2 clip, V norm
+- Short conv (kernel 4) after attention and after MoE; Embedding RMSNorm; logit softcap 30
+- Block Attention Residuals: 4 AttnRes blocks of 6 layers, over token embeddings and earlier block sums; global layers mix Q, K, V inputs separately
+- MoE: 8 of 128 experts (width 1,152), no shared; softcapped SiLU SwiGLU; 3.4B unique active, 5.4B weight activations per token
 
 ### 1. Token embedding
 
-Each token id $x_t$ selects one row of the learned embedding matrix. No position vector is added here; position enters inside attention.
+Each token id $x_t$ selects one row of the learned embedding matrix. No position vector is added here; position enters inside attention. Here $|V| \approx$ 200,058 and $d_{\text{model}} = 2{,}304$. The embedding then passes through a RMSNorm before the first block:
 
 $$
 h^{(0)}_t = W_E[x_t] \in \mathbb{R}^{d_{\text{model}}}, \qquad W_E \in \mathbb{R}^{|V| \times d_{\text{model}}}
+$$
+
+$$
+h^{(0)}_t \leftarrow \mathrm{RMSNorm}\big(h^{(0)}_t\big)
 $$
 
 ### 2. Normalization: RMSNorm
@@ -83,10 +108,10 @@ $$
 
 #### Sliding-window attention
 
-Sliding-window (local) layers mask every key more than $w$ positions back. Global layers keep the full causal mask:
+Local and global layers alternate 5:1: 5 sliding-window layers for every 1 global layer. Sliding-window layers mask every key more than $w$ positions back:
 
 $$
-M^{\text{local}}_{ts} = \begin{cases} 0 & t - w < s \le t \\ -\infty & \text{otherwise}\end{cases}
+M^{\text{local}}_{ts} = \begin{cases} 0 & t - w < s \le t \\ -\infty & \text{otherwise}\end{cases},\qquad w = 1{,}024
 $$
 
 #### Output gate (gated attention)
@@ -115,7 +140,7 @@ $$
 
 ### 4b. Mixture of experts
 
-Each MoE layer holds $128$ expert FFNs (SwiGLU). A router scores them and sends each token to the top $8$.
+Each MoE layer holds $128$ expert FFNs (SwiGLU). A router scores them and sends each token to the top $8$. Each routed expert has width $d_{ff}^{(e)} = 1{,}152$.
 
 $$
 s_j = \mathrm{softmax}_j(x\, W_r),\qquad \mathcal{T} = \mathrm{TopK}(\{s_j\}_{j=1}^{128},\, 8),\qquad g_j = \frac{s_j}{\sum_{j'\in\mathcal{T}} s_{j'}}
@@ -133,9 +158,17 @@ $$
 u^{(\ell)} = h^{(\ell-1)} + \mathrm{Mix}\big(\mathrm{RMSNorm}(h^{(\ell-1)})\big),\qquad h^{(\ell)} = u^{(\ell)} + \mathrm{MoE}\big(\mathrm{RMSNorm}(u^{(\ell)})\big)
 $$
 
+### Short convolution on sublayer outputs
+
+A depthwise causal convolution with kernel 4 follows the attention output and the MoE output, before each residual add:
+
+$$
+h \leftarrow h + \mathrm{Conv}_4\big(F(\mathrm{Norm}(h))\big),\qquad \mathrm{Conv}_4(y)_t = \sum_{j=0}^{3} w_j \odot y_{t-j}
+$$
+
 ### Block attention residuals
 
-Each block's input is a learned softmax-weighted mix of the earlier block outputs $b_0..b_{j-1}$, rather than their plain sum:
+Each sublayer input is a learned softmax-weighted mix of the earlier block outputs $b_0..b_{j-1}$ (and the current partial sum), rather than their plain sum. The layers are grouped into 4 blocks; $b_0$ is the token embedding and $b_i$ the summary of block $i$. A final block AttnRes mixes all summaries before the last norm.
 
 $$
 h^{\text{in}}_{j} = \sum_{i<j} \alpha_{j,i}\, b_i,\qquad \alpha_{j,\cdot} = \mathrm{softmax}_i\big(w_j^{\top}\,\mathrm{RMSNorm}(b_i)\big)
@@ -143,17 +176,19 @@ $$
 
 ### Looped (recurrent-depth) stack
 
-The same block weights $\theta$ are applied for $R$ passes. Some models re-inject the input-stack output $e$ before each pass:
+The same block weights $\theta$ are applied for $R = 3$ passes. Some models re-inject the input-stack output $e$ before each pass:
 
 $$
-h^{[r]} = f_\theta\big(h^{[r-1]} (+\, e)\big),\quad r = 1..R,\qquad \text{block applications} = L \times R
+h^{[r]} = f_\theta\big(h^{[r-1]} (+\, e)\big),\quad r = 1..R,\qquad \text{block applications} = L_{\text{loop}} \times R
 $$
 
 ### 6. Layer stack
 
-Layer mix: **5 sliding-window (1,024 tokens) + 1 global GQA per block**.
+Layer mix: **5 sliding-window (1,024 tokens) + 1 global GQA per block**. With a 5:1 ratio, layer $\ell$ uses global attention when $\ell \bmod 6 = 0$, and the sliding-window attention otherwise.
 
-KV cache per token (bf16, from the fact sheet): 192 KiB · High. For softmax-attention layers it is $2\, n_{kv}\, d_h$ values per layer.
+KV cache per token (from the gallery's memory calculator): 98,304 cached values over all layers, 192 KiB in bf16.
+
+Each of the 48 layer applications keeps its own KV cache. The estimate assumes full retention before sliding-window eviction and excludes the optional drafter and fixed-size short-convolution state.
 
 ### 7. Unembedding and next-token probability
 
@@ -161,6 +196,12 @@ The final normalized hidden state is projected to vocabulary logits, then sample
 
 $$
 z = \mathrm{RMSNorm}\big(h^{(L)}_t\big)\, W_U \in \mathbb{R}^{|V|},\qquad P(x_{t+1} = v \mid x_{\le t}) = \frac{e^{z_v/\tau}}{\sum_{u} e^{z_u/\tau}}
+$$
+
+Logits are soft-capped at $c = 30$ before the softmax:
+
+$$
+z \leftarrow c \tanh(z / c)
 $$
 
 Training minimizes next-token cross-entropy, $\mathcal{L} = -\frac{1}{T}\sum_t \log P(x_{t+1}\mid x_{\le t})$.

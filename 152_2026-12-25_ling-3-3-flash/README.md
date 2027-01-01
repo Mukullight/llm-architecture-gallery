@@ -34,7 +34,22 @@
 <!-- math-overview:start -->
 ## Math overview
 
-Notation follows [Inside the Transformer](https://factity.github.io/safe-ai/interp_test). $h^{(\ell)} \in \mathbb{R}^{T\times d_{\text{model}}}$ is the residual stream after layer $\ell$, $\bar h$ its normalized copy, $n_h$ the number of query heads, $n_{kv}$ the number of key/value heads, $d_h$ the head width, and $|V|$ the vocabulary size. Context window: 1,048,576 tokens.
+Notation follows [Inside the Transformer](https://factity.github.io/safe-ai/interp_test). $h^{(\ell)} \in \mathbb{R}^{T\times d_{\text{model}}}$ is the residual stream after layer $\ell$, $\bar h$ its normalized copy, $n_h$ the number of query heads, $n_{kv}$ the number of key/value heads, $d_h$ the head width, and $|V|$ the vocabulary size. The numbers below are read off this model's architecture diagram.
+
+| Quantity | Value |
+|---|---|
+| $L$ (decoder layers) | 72 |
+| Experts per MoE layer | 8 of 512 routed + 1 shared |
+| Dense-FFN layers before MoE | 4 |
+| Context | 1M |
+| KV cache per token | 5,472 values over all layers (10.6875 KiB in bf16) |
+
+From the architecture diagram:
+
+- 7:1 pattern: layers 1-7 Kimi Delta Attention, layer 8 compressed sparse attention (gated MLA), repeated 9 times
+- CSA: keys grouped into 4-token blocks, a 32-head indexer picks the top 512 blocks, MLA runs over the selected tokens; RMSNorm on Q and KV latents; sigmoid output gate; partial RoPE only in CSA layers
+- KDA: Conv+SiLU on Q/K/V, L2-normalized Q/K, alpha/beta gates, RMSNorm and sigmoid output gate
+- First 4 layers dense FFNs, the rest MoE (Ling-3.x flash: 8 of 512 routed experts plus 1 shared); text decoder only
 
 ### 1. Token embedding
 
@@ -80,12 +95,22 @@ $$
 \mathrm{RoPE}(x, t)_{[2j,2j+1]} = \begin{pmatrix}\cos t\theta_j & -\sin t\theta_j\\ \sin t\theta_j & \cos t\theta_j\end{pmatrix}\begin{pmatrix}x_{2j}\\x_{2j+1}\end{pmatrix},\qquad \theta_j = b^{-2j/d_h}
 $$
 
+Partial RoPE (p-RoPE) rotates only a fraction of each head's channels and leaves the rest position-free.
+
 #### Output gate (gated attention)
 
 A sigmoid gate computed from the input scales each head's output element-wise before $W^O$:
 
 $$
 \tilde O_i = O_i \odot \sigma(\bar h\, W^{G}_i),\qquad \mathrm{Attn}(\bar h) = [\tilde O_1;\dots;\tilde O_{n_h}]\,W^O
+$$
+
+#### Compressed attention (CSA / HCA)
+
+Keys and values of each block of $m$ tokens are pooled into one compressed entry. Queries attend to the compressed past plus an uncompressed sliding window:
+
+$$
+\tilde k_j = \sum_{s \in \text{block } j} \alpha_s\, k_s,\quad \tilde v_j = \sum_{s \in \text{block } j} \alpha_s\, v_s,\qquad o_t = \mathrm{Attn}\big(q_t,\; \{\tilde k_j,\tilde v_j\}_{j} \cup \{k_s, v_s\}_{t-w<s\le t}\big)
 $$
 
 #### Sparse attention (indexer + top-k)
@@ -122,14 +147,14 @@ $$
 
 ### 4b. Mixture of experts
 
-Each MoE layer holds $E$ expert FFNs (SwiGLU). A router scores them and sends each token to the top $k$.
+Each MoE layer holds $512$ expert FFNs (SwiGLU). A router scores them and sends each token to the top $8$. A shared expert always runs. The first 4 layers keep a dense FFN.
 
 $$
-s_j = \mathrm{softmax}_j(x\, W_r),\qquad \mathcal{T} = \mathrm{TopK}(\{s_j\}_{j=1}^{E},\, k),\qquad g_j = \frac{s_j}{\sum_{j'\in\mathcal{T}} s_{j'}}
+s_j = \mathrm{softmax}_j(x\, W_r),\qquad \mathcal{T} = \mathrm{TopK}(\{s_j\}_{j=1}^{512},\, 8),\qquad g_j = \frac{s_j}{\sum_{j'\in\mathcal{T}} s_{j'}}
 $$
 
 $$
-\mathrm{MoE}(x) = \sum_{j\in\mathcal{T}} g_j\, \mathrm{FFN}_j(x)
+\mathrm{MoE}(x) = \sum_{j\in\mathcal{T}} g_j\, \mathrm{FFN}_j(x) + \mathrm{FFN}_{\text{shared}}(x)
 $$
 
 ### 5. Decoder block and residual stream
@@ -142,13 +167,15 @@ $$
 
 ### 6. Layer stack
 
-Layer mix: **63 Kimi Delta Attention (KDA) + 9 compressed sparse attention (CSA)**. With a 7:1 ratio, layer $\ell$ uses full (softmax) attention when $\ell \bmod 8 = 0$, and the cheaper mixer otherwise.
+Layer mix: **63 Kimi Delta Attention (KDA) + 9 compressed sparse attention (CSA)**. With a 7:1 ratio, layer $\ell$ uses full (softmax) attention when $\ell \bmod 8 = 0$, and the linear-time mixer otherwise.
 
 $$
-h^{(L)} = \big(\mathrm{Block}_L \circ \cdots \circ \mathrm{Block}_1\big)\big(h^{(0)}\big)
+h^{(72)} = \big(\mathrm{Block}_{72} \circ \cdots \circ \mathrm{Block}_1\big)\big(h^{(0)}\big)
 $$
 
-KV cache per token (bf16, from the fact sheet): 10.6875 KiB (MLA latents, rotary keys, and pooled indexer keys) · Very low. For MLA layers the cache is $d_c + d_R$ values per layer, not $2\,n_{kv} d_h$. Recurrent layers keep a fixed-size state instead, whatever the context length.
+KV cache per token (from the gallery's memory calculator): 5,472 cached values over all layers, 10.6875 KiB in bf16.
+
+Each of the 9 CSA layers stores a 512-element MLA latent and a 64-element rotary key per token, plus one 128-element indexer key per four tokens. This estimate assumes pooled keys and omits the unfinished block. For MLA layers the cache is $d_c + d_R$ values per layer, not $2\,n_{kv} d_h$. Recurrent layers keep a fixed-size state instead, whatever the context length.
 
 ### 7. Unembedding and next-token probability
 

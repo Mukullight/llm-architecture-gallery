@@ -33,14 +33,38 @@
 <!-- math-overview:start -->
 ## Math overview
 
-Notation follows [Inside the Transformer](https://factity.github.io/safe-ai/interp_test). $h^{(\ell)} \in \mathbb{R}^{T\times d_{\text{model}}}$ is the residual stream after layer $\ell$, $\bar h$ its normalized copy, $n_h$ the number of query heads, $n_{kv}$ the number of key/value heads, $d_h$ the head width, and $|V|$ the vocabulary size. Context window: 32,768 tokens.
+Notation follows [Inside the Transformer](https://factity.github.io/safe-ai/interp_test). $h^{(\ell)} \in \mathbb{R}^{T\times d_{\text{model}}}$ is the residual stream after layer $\ell$, $\bar h$ its normalized copy, $n_h$ the number of query heads, $n_{kv}$ the number of key/value heads, $d_h$ the head width, and $|V|$ the vocabulary size. The numbers below are read off this model's architecture diagram.
+
+| Quantity | Value |
+|---|---|
+| $d_{\text{model}}$ (embedding width) | 1,536 |
+| $L$ (decoder layers) | 36 |
+| Experts per MoE layer | 6 of 256 routed + 1 shared |
+| $d_{ff}^{(e)}$ (expert width) | 768 |
+| $d_{\ell}$ (latent expert width) | 384 |
+| $\lvert V\rvert$ (vocabulary) | 151,936 |
+| Context | 32k |
+| Embedding / output | untied |
+| KV cache per token | 7,840 values over all layers (15.3125 KiB in bf16) |
+
+From the architecture diagram:
+
+- Normalized token embeddings; untied input/output weights; no final norm shown
+- Post-norm style: each sublayer output is added to the residual, then GeoNorm is applied
+- 36 mixers: 29 Mamba-3 layers (MIMO rank 4, state size 128, 64 dims per head, SiLU gate) and 7 DiffTPA layers
+- DiffTPA: differential tensor-product attention with 48 query heads (36 signal, 12 noise), rank-4 KV cache, no positional encoding, zero-centered SiLU output gate
+- Latent MoE: sigmoid router on full input picks 6 of 256 experts (width 768) in a 384-dim latent (down 1,536 to 384, up back), plus 1 shared expert (1,536); squared ReLU in both paths
 
 ### 1. Token embedding
 
-Each token id $x_t$ selects one row of the learned embedding matrix. No position vector is added here; position enters inside attention.
+Each token id $x_t$ selects one row of the learned embedding matrix. No position vector is added here; position enters inside attention. Here $|V| \approx$ 151,936 and $d_{\text{model}} = 1{,}536$. The embedding then passes through a RMSNorm before the first block:
 
 $$
 h^{(0)}_t = W_E[x_t] \in \mathbb{R}^{d_{\text{model}}}, \qquad W_E \in \mathbb{R}^{|V| \times d_{\text{model}}}
+$$
+
+$$
+h^{(0)}_t \leftarrow \mathrm{RMSNorm}\big(h^{(0)}_t\big)
 $$
 
 ### 2. Normalization: RMSNorm
@@ -50,6 +74,8 @@ RMSNorm drops the mean subtraction and the bias. It rescales each token vector b
 $$
 \mathrm{RMSNorm}(x) = \gamma \odot \frac{x}{\sqrt{\tfrac{1}{d}\sum_{i=1}^{d} x_i^2 + \varepsilon}}
 $$
+
+The blocks use GeoNorm, applied after each residual add (see section 5).
 
 ### 3. Token mixers
 
@@ -101,20 +127,20 @@ $$
 
 Mamba-3 replaces the Euler step with a trapezoidal discretization and uses complex-valued (rotary) state transitions.
 
-### 4. Feed-forward: SwiGLU
+### 4. Feed-forward: ReLU² MLP
 
-A gated MLP: $W_1, W_3 \in \mathbb{R}^{d_{\text{model}}\times d_{ff}}$, $W_2 \in \mathbb{R}^{d_{ff}\times d_{\text{model}}}$, with no biases:
+An ungated MLP with a squared ReLU:
 
 $$
-\mathrm{FFN}(x) = \big(\mathrm{SiLU}(x W_1) \odot x W_3\big) W_2,\qquad \mathrm{SiLU}(z) = z\,\sigma(z)
+\mathrm{FFN}(x) = \big(\max(0,\, x W_1)\big)^2\, W_2
 $$
 
 ### 4b. Mixture of experts
 
-Each MoE layer holds $256$ expert FFNs (SwiGLU). A router scores them and sends each token to the top $6$. A shared expert always runs. LatentMoE runs the routed experts in a narrower latent space, down-projecting the token first and up-projecting the expert sum:
+Each MoE layer holds $256$ expert FFNs (ReLU² MLP). A router scores them and sends each token to the top $6$. A shared expert always runs. Each routed expert has width $d_{ff}^{(e)} = 768$. LatentMoE runs the routed experts in a narrower latent space, down-projecting the token first and up-projecting the expert sum. Here the latent width is $d_{\ell} = 384$ (from $d_{\text{model}} = 1{,}536$). The shared expert stays at full width.
 
 $$
-s_j = \mathrm{softmax}_j(x\, W_r),\qquad \mathcal{T} = \mathrm{TopK}(\{s_j\}_{j=1}^{256},\, 6),\qquad g_j = \frac{s_j}{\sum_{j'\in\mathcal{T}} s_{j'}}
+s_j = \sigma(x\, e_j),\qquad \mathcal{T} = \mathrm{TopK}(\{s_j\}_{j=1}^{256},\, 6),\qquad g_j = \frac{s_j}{\sum_{j'\in\mathcal{T}} s_{j'}}
 $$
 
 $$
@@ -123,10 +149,10 @@ $$
 
 ### 5. Decoder block and residual stream
 
-In this stack the token mixers and the FFN/MoE layers are separate layers, not paired inside one block. Each layer $F$ (attention, Mamba or FFN/MoE) has its own pre-norm residual update:
+$\mathrm{Mix}$ is the layer's token mixer from section 3. Post-norm: each sublayer output is added to the residual stream, and the sum is then normalized with GeoNorm. The sublayers read the stream without a pre-norm:
 
 $$
-h^{(\ell)} = h^{(\ell-1)} + F_\ell\big(\mathrm{RMSNorm}(h^{(\ell-1)})\big),\qquad F_\ell \in \{\mathrm{Attn},\, \mathrm{Mamba},\, \mathrm{FFN/MoE}\}
+u^{(\ell)} = \mathrm{GeoNorm}\big(h^{(\ell-1)} + \mathrm{Mix}(h^{(\ell-1)})\big),\qquad h^{(\ell)} = \mathrm{GeoNorm}\big(u^{(\ell)} + \mathrm{MoE}(u^{(\ell)})\big)
 $$
 
 ### 6. Layer stack
@@ -134,14 +160,16 @@ $$
 Layer mix: **29 Mamba-3 + 7 DiffTPA**.
 
 $$
-h^{(L)} = \big(\mathrm{Block}_L \circ \cdots \circ \mathrm{Block}_1\big)\big(h^{(0)}\big)
+h^{(36)} = \big(\mathrm{Block}_{36} \circ \cdots \circ \mathrm{Block}_1\big)\big(h^{(0)}\big)
 $$
 
-KV cache per token (bf16, from the fact sheet): 15.3125 KiB (rank-4 factorized cache) · Very low. For softmax-attention layers it is $2\, n_{kv}\, d_h$ values per layer. Recurrent layers keep a fixed-size state instead, whatever the context length.
+KV cache per token (from the gallery's memory calculator): 7,840 cached values over all layers, 15.3125 KiB in bf16.
+
+The seven attention layers need 15,680 bytes per token if the rank-4 K/V factors are cached. The released Transformers code stores expanded keys and values, which use 42 KiB per token. Both figures exclude fixed-size Mamba-3 state. Recurrent layers keep a fixed-size state instead, whatever the context length.
 
 ### 7. Unembedding and next-token probability
 
-The final normalized hidden state is projected to vocabulary logits, then sampled with temperature $\tau$:
+The output matrix $W_U$ is a separate (untied) parameter. The final normalized hidden state is projected to vocabulary logits, then sampled with temperature $\tau$:
 
 $$
 z = \mathrm{RMSNorm}\big(h^{(L)}_t\big)\, W_U \in \mathbb{R}^{|V|},\qquad P(x_{t+1} = v \mid x_{\le t}) = \frac{e^{z_v/\tau}}{\sum_{u} e^{z_u/\tau}}

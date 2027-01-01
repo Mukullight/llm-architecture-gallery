@@ -34,11 +34,29 @@
 <!-- math-overview:start -->
 ## Math overview
 
-Notation follows [Inside the Transformer](https://factity.github.io/safe-ai/interp_test). $h^{(\ell)} \in \mathbb{R}^{T\times d_{\text{model}}}$ is the residual stream after layer $\ell$, $\bar h$ its normalized copy, $n_h$ the number of query heads, $n_{kv}$ the number of key/value heads, $d_h$ the head width, and $|V|$ the vocabulary size. Context window: 262,144 tokens.
+Notation follows [Inside the Transformer](https://factity.github.io/safe-ai/interp_test). $h^{(\ell)} \in \mathbb{R}^{T\times d_{\text{model}}}$ is the residual stream after layer $\ell$, $\bar h$ its normalized copy, $n_h$ the number of query heads, $n_{kv}$ the number of key/value heads, $d_h$ the head width, and $|V|$ the vocabulary size. The numbers below are read off this model's architecture diagram.
+
+| Quantity | Value |
+|---|---|
+| $d_{\text{model}}$ (embedding width) | 3,840 |
+| $L$ (decoder layers) | 48 |
+| $n_h$ (query heads) | 16 |
+| $n_{kv}$ (KV heads) | 8 in local layers, 1 in global layers |
+| $d_{ff}$ (dense FFN width) | 15,360 |
+| $\lvert V\rvert$ (vocabulary) | 262k |
+| Context | 262,144 |
+| Embedding / output | tied |
+| KV cache per token | 168,960 values over all layers (330 KiB in bf16) |
+
+From the architecture diagram:
+
+- 5:1 local:global ratio; local layers 16 query / 8 KV heads, global layers 16 query / 1 KV head
+- Full RoPE in local layers, partial RoPE in global layers; QK-Norm; sandwich norm
+- GeGLU FFN 3,840 to 15,360
 
 ### 1. Token embedding
 
-Each token id $x_t$ selects one row of the learned embedding matrix. Gemma scales the embedding by $\sqrt{d_{\text{model}}}$:
+Each token id $x_t$ selects one row of the learned embedding matrix. Gemma scales the embedding by $\sqrt{d_{\text{model}}}$: Here $|V| \approx$ 262k and $d_{\text{model}} = 3{,}840$.
 
 $$
 h^{(0)}_t = \sqrt{d_{\text{model}}}\; W_E[x_t]
@@ -54,7 +72,7 @@ $$
 
 ### 3. Attention: GQA (grouped-query attention)
 
-Query heads share key/value heads in groups: $n_h$ query heads map onto $n_{kv}$ KV heads, and query head $i$ reads KV head $g(i) = \lfloor i\, n_{kv} / n_h \rfloor$. Here $\bar h$ is the normalized residual stream and $M$ is the causal mask.
+Query heads share key/value heads in groups: $16$ query heads map onto $n_{kv}$ KV heads, and query head $i$ reads KV head $g(i) = \lfloor i\, n_{kv} / n_h \rfloor$. Local layers use 8 KV heads and global layers 1. Here $\bar h$ is the normalized residual stream and $M$ is the causal mask.
 
 $$
 Q_i = \bar h\, W^Q_i,\quad K_{g(i)} = \bar h\, W^K_{g(i)},\quad V_{g(i)} = \bar h\, W^V_{g(i)},\qquad W^{Q,K,V} \in \mathbb{R}^{d_{\text{model}} \times d_h}
@@ -96,7 +114,7 @@ $$
 
 ### 4. Feed-forward: GeGLU
 
-A gated MLP with a GELU gate. Biases are omitted:
+A gated MLP with a GELU gate. Biases are omitted. Here $d_{\text{model}} = 3{,}840$, $d_{ff} = 15{,}360$. In formula form:
 
 $$
 \mathrm{FFN}(x) = \big(\mathrm{GELU}(x W_1) \odot x W_3\big) W_2
@@ -115,14 +133,16 @@ $$
 Layer mix: **40 sliding-window + 8 global**. With a 5:1 ratio, layer $\ell$ uses global/full attention when $\ell \bmod 6 = 0$, and the cheaper mixer otherwise.
 
 $$
-h^{(L)} = \big(\mathrm{Block}_L \circ \cdots \circ \mathrm{Block}_1\big)\big(h^{(0)}\big)
+h^{(48)} = \big(\mathrm{Block}_{48} \circ \cdots \circ \mathrm{Block}_1\big)\big(h^{(0)}\big)
 $$
 
-KV cache per token (bf16, from the fact sheet): 330 KiB (compact global K=V layout) · Very high. For softmax-attention layers it is $2\, n_{kv}\, d_h$ values per layer.
+KV cache per token (from the gallery's memory calculator): 168,960 cached values over all layers, 330 KiB in bf16.
+
+The compact layout stores the shared global projection plus the rotated quarter of each key. Storing separate global keys and values takes 336 KiB per token across the decoder before window eviction.
 
 ### 7. Unembedding and next-token probability
 
-The final normalized hidden state is projected to vocabulary logits, then sampled with temperature $\tau$:
+The embedding is tied, so $W_U = W_E^{\top}$. The final normalized hidden state is projected to vocabulary logits, then sampled with temperature $\tau$:
 
 $$
 z = \mathrm{RMSNorm}\big(h^{(L)}_t\big)\, W_U \in \mathbb{R}^{|V|},\qquad P(x_{t+1} = v \mid x_{\le t}) = \frac{e^{z_v/\tau}}{\sum_{u} e^{z_u/\tau}}

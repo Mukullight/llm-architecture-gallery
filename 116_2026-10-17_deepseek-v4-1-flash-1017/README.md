@@ -35,14 +35,35 @@
 <!-- math-overview:start -->
 ## Math overview
 
-Notation follows [Inside the Transformer](https://factity.github.io/safe-ai/interp_test). $h^{(\ell)} \in \mathbb{R}^{T\times d_{\text{model}}}$ is the residual stream after layer $\ell$, $\bar h$ its normalized copy, $n_h$ the number of query heads, $n_{kv}$ the number of key/value heads, $d_h$ the head width, and $|V|$ the vocabulary size. Context window: 1,048,576 tokens.
+Notation follows [Inside the Transformer](https://factity.github.io/safe-ai/interp_test). $h^{(\ell)} \in \mathbb{R}^{T\times d_{\text{model}}}$ is the residual stream after layer $\ell$, $\bar h$ its normalized copy, $n_h$ the number of query heads, $n_{kv}$ the number of key/value heads, $d_h$ the head width, and $|V|$ the vocabulary size. The numbers below are read off this model's architecture diagram.
+
+| Quantity | Value |
+|---|---|
+| $d_{\text{model}}$ (embedding width) | 5,120 |
+| $L$ (decoder layers) | 40 |
+| Experts per MoE layer | 6 of 384 routed + 1 shared |
+| $d_{ff}^{(e)}$ (expert width) | 2,304 |
+| $\lvert V\rvert$ (vocabulary) | 129k |
+| Context | 64k pretraining, 1M with YaRN |
+| KV cache per token | 1,600 values over all layers (3.125 KiB in bf16) |
+
+From the architecture diagram:
+
+- Causal encoder (20 layers: 2 x SWA+MoE, 3 x [CSA2(2,Full)+MoE then 5 x CSA2(2,Reuse)+MoE]) feeding a decoder (20 layers) that reads a shared CED global KV
+- CSA2(ratio, mode): Full builds global KV and sparse indices, Reindex recomputes indices from a hierarchical-indexer candidate pool, Reuse shares both; CSA2 includes SWA
+- Single-pass mHC with 4 residual streams around every attention and MoE sublayer; each sublayer computes the pre-mix weights for the next; final 4-to-1 pre-mix before the last RMSNorm
+- Engram: 196B of n-gram lookup tables in encoder blocks 2 and 15; MoE with 6 of 384 routed experts (width 2,304) plus 1 shared; 8B active for prefill, 16B for decoding
 
 ### 1. Token embedding
 
-Each token id $x_t$ selects one row of the learned embedding matrix. No position vector is added here; position enters inside attention.
+Each token id $x_t$ selects one row of the learned embedding matrix. No position vector is added here; position enters inside attention. A hashed n-gram embedding adds context from the preceding tokens at an early layer: Here $|V| \approx$ 129k and $d_{\text{model}} = 5{,}120$.
 
 $$
 h^{(0)}_t = W_E[x_t] \in \mathbb{R}^{d_{\text{model}}}, \qquad W_E \in \mathbb{R}^{|V| \times d_{\text{model}}}
+$$
+
+$$
+h_t \leftarrow h_t + \sum_{j=1}^{H} E_j\big[\mathrm{hash}_j(x_{t-n+1},\dots,x_t)\big]
 $$
 
 ### 2. Normalization: RMSNorm
@@ -76,6 +97,8 @@ RoPE rotates each 2-D pair of query/key channels by an angle proportional to the
 $$
 \mathrm{RoPE}(x, t)_{[2j,2j+1]} = \begin{pmatrix}\cos t\theta_j & -\sin t\theta_j\\ \sin t\theta_j & \cos t\theta_j\end{pmatrix}\begin{pmatrix}x_{2j}\\x_{2j+1}\end{pmatrix},\qquad \theta_j = b^{-2j/d_h}
 $$
+
+Partial RoPE (p-RoPE) rotates only a fraction of each head's channels and leaves the rest position-free.
 
 #### Sliding-window attention
 
@@ -121,14 +144,14 @@ $$
 
 ### 4b. Mixture of experts
 
-Each MoE layer holds $E$ expert FFNs (SwiGLU). A router scores them and sends each token to the top $k$.
+Each MoE layer holds $384$ expert FFNs (SwiGLU). A router scores them and sends each token to the top $6$. A shared expert always runs. Each routed expert has width $d_{ff}^{(e)} = 2{,}304$.
 
 $$
-s_j = \sigma(x\, e_j),\qquad \mathcal{T} = \mathrm{TopK}(\{s_j\}_{j=1}^{E},\, k),\qquad g_j = \frac{s_j}{\sum_{j'\in\mathcal{T}} s_{j'}}
+s_j = \sigma(x\, e_j),\qquad \mathcal{T} = \mathrm{TopK}(\{s_j\}_{j=1}^{384},\, 6),\qquad g_j = \frac{s_j}{\sum_{j'\in\mathcal{T}} s_{j'}}
 $$
 
 $$
-\mathrm{MoE}(x) = \sum_{j\in\mathcal{T}} g_j\, \mathrm{FFN}_j(x)
+\mathrm{MoE}(x) = \sum_{j\in\mathcal{T}} g_j\, \mathrm{FFN}_j(x) + \mathrm{FFN}_{\text{shared}}(x)
 $$
 
 ### 5. Decoder block and residual stream
@@ -141,21 +164,21 @@ $$
 
 ### Manifold-constrained hyper-connections (mHC)
 
-The residual stream widens to $n$ parallel streams $H \in \mathbb{R}^{n\times d}$. Learned maps read from the streams, write to them, and mix them. The mixing matrix is kept doubly stochastic (Sinkhorn), so the signal norm stays stable:
+The residual stream widens to $n = 4$ parallel streams $H \in \mathbb{R}^{n\times d}$. Learned maps read from the streams, write to them, and mix them. The mixing matrix is kept doubly stochastic (Sinkhorn), so the signal norm stays stable:
 
 $$
 H^{(\ell)} = \mathcal{H}^{\text{res}}_\ell\, H^{(\ell-1)} + (\mathcal{H}^{\text{post}}_\ell)^{\top}\, F\big(\mathcal{H}^{\text{pre}}_\ell H^{(\ell-1)}\big),\qquad \mathcal{H}^{\text{res}}_\ell \in \text{Birkhoff polytope}
 $$
 
+Before the final norm an mHC head mixes the 4 streams back into one (4 to 1).
+
 ### 6. Layer stack
 
 Layer mix: **20 encoder + 20 decoder layers; 2 SWA-only + 38 CSA2/SWA**.
 
-$$
-h^{(L)} = \big(\mathrm{Block}_L \circ \cdots \circ \mathrm{Block}_1\big)\big(h^{(0)}\big)
-$$
+KV cache per token (from the gallery's memory calculator): 1,600 cached values over all layers, 3.125 KiB in bf16.
 
-KV cache per token (bf16, from the fact sheet): 3.125 KiB (growing global cache only) · Very low. For MLA layers the cache is $d_c + d_R$ values per layer, not $2\,n_{kv} d_h$.
+CSA2 shares global KV and indexer keys across layers while keeping per-layer sliding-window state. The per-token value describes growing global caches only; a total-cache estimate is not shown. For MLA layers the cache is $d_c + d_R$ values per layer, not $2\,n_{kv} d_h$.
 
 ### 7. Unembedding and next-token probability
 

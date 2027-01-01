@@ -35,7 +35,24 @@
 <!-- math-overview:start -->
 ## Math overview
 
-Notation follows [Inside the Transformer](https://factity.github.io/safe-ai/interp_test). $h^{(\ell)} \in \mathbb{R}^{T\times d_{\text{model}}}$ is the residual stream after layer $\ell$, $\bar h$ its normalized copy, $n_h$ the number of query heads, $n_{kv}$ the number of key/value heads, $d_h$ the head width, and $|V|$ the vocabulary size. Context window: 262,144 tokens.
+Notation follows [Inside the Transformer](https://factity.github.io/safe-ai/interp_test). $h^{(\ell)} \in \mathbb{R}^{T\times d_{\text{model}}}$ is the residual stream after layer $\ell$, $\bar h$ its normalized copy, $n_h$ the number of query heads, $n_{kv}$ the number of key/value heads, $d_h$ the head width, and $|V|$ the vocabulary size. The numbers below are read off this model's architecture diagram.
+
+| Quantity | Value |
+|---|---|
+| $d_{\text{model}}$ (embedding width) | 3,136 |
+| $L$ (decoder layers) | 42 |
+| $n_h$ (query heads) | 40 |
+| $n_{kv}$ (KV heads) | 8 |
+| $d_{ff}$ (dense FFN width) | 12,544 |
+| Context | 262,144 |
+| KV cache per token | 8,192 values over all layers (16 KiB in bf16) |
+
+From the architecture diagram:
+
+- 42 layers: 21 Mamba-2, 17 FFN and 4 GQA attention layers, each its own residual layer
+- GQA layers: 40 query heads, 8 KV heads, no positional encoding (NoPE)
+- FFN layers are ungated: Linear 3,136 to 12,544, ReLU squared, Linear back
+- Mamba-2 path: Linear, Conv1D, SSM state update, times a SiLU gate, RMSNorm, Linear
 
 ### 1. Token embedding
 
@@ -59,7 +76,7 @@ Nemotron 3 Nano (4B) interleaves softmax attention with linear-time mixers: *GQA
 
 #### Attention: GQA (grouped-query attention)
 
-Query heads share key/value heads in groups: $n_h$ query heads map onto $n_{kv}$ KV heads, and query head $i$ reads KV head $g(i) = \lfloor i\, n_{kv} / n_h \rfloor$. Here $\bar h$ is the normalized residual stream and $M$ is the causal mask.
+Query heads share key/value heads in groups: $40$ query heads map onto $8$ KV heads, and query head $i$ reads KV head $g(i) = \lfloor i\, n_{kv} / n_h \rfloor$. Here $\bar h$ is the normalized residual stream and $M$ is the causal mask.
 
 $$
 Q_i = \bar h\, W^Q_i,\quad K_{g(i)} = \bar h\, W^K_{g(i)},\quad V_{g(i)} = \bar h\, W^V_{g(i)},\qquad W^{Q,K,V} \in \mathbb{R}^{d_{\text{model}} \times d_h}
@@ -91,7 +108,7 @@ $$
 
 ### 4. Feed-forward: ReLU² MLP
 
-An ungated MLP with a squared ReLU:
+An ungated MLP with a squared ReLU. Here $d_{\text{model}} = 3{,}136$, $d_{ff} = 12{,}544$. In formula form:
 
 $$
 \mathrm{FFN}(x) = \big(\max(0,\, x W_1)\big)^2\, W_2
@@ -110,10 +127,12 @@ $$
 Layer mix: **4 GQA + 21 Mamba-2 + 17 FFN**.
 
 $$
-h^{(L)} = \big(\mathrm{Block}_L \circ \cdots \circ \mathrm{Block}_1\big)\big(h^{(0)}\big)
+h^{(42)} = \big(\mathrm{Block}_{42} \circ \cdots \circ \mathrm{Block}_1\big)\big(h^{(0)}\big)
 $$
 
-KV cache per token (bf16, from the fact sheet): 16 KiB · Very low. For softmax-attention layers it is $2\, n_{kv}\, d_h$ values per layer. Recurrent layers keep a fixed-size state instead, whatever the context length.
+KV cache per token (from the gallery's memory calculator): 8,192 cached values over all layers, 16 KiB in bf16.
+
+Recurrent layers keep a fixed-size state instead, whatever the context length.
 
 ### 7. Unembedding and next-token probability
 

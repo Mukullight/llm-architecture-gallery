@@ -35,11 +35,29 @@
 <!-- math-overview:start -->
 ## Math overview
 
-Notation follows [Inside the Transformer](https://factity.github.io/safe-ai/interp_test). $h^{(\ell)} \in \mathbb{R}^{T\times d_{\text{model}}}$ is the residual stream after layer $\ell$, $\bar h$ its normalized copy, $n_h$ the number of query heads, $n_{kv}$ the number of key/value heads, $d_h$ the head width, and $|V|$ the vocabulary size. Context window: 1,048,576 native tokens.
+Notation follows [Inside the Transformer](https://factity.github.io/safe-ai/interp_test). $h^{(\ell)} \in \mathbb{R}^{T\times d_{\text{model}}}$ is the residual stream after layer $\ell$, $\bar h$ its normalized copy, $n_h$ the number of query heads, $n_{kv}$ the number of key/value heads, $d_h$ the head width, and $|V|$ the vocabulary size. The numbers below are read off this model's architecture diagram.
+
+| Quantity | Value |
+|---|---|
+| $d_{\text{model}}$ (embedding width) | 2,048 |
+| $L$ (decoder layers) | 40 |
+| $n_h$ (query heads) | 16 |
+| $n_{kv}$ (KV heads) | 2 |
+| Experts per MoE layer | 8 of 256 routed + 1 shared |
+| $\lvert V\rvert$ (vocabulary) | 248k |
+| Context | 1M |
+| KV cache per token | 10,560 values over all layers (20.625 KiB in bf16) |
+
+From the architecture diagram:
+
+- 3:1 pattern of Gated DeltaNet (16 QK heads, 32 V heads) and Qwen Sparse Attention (16 Q heads, 2 KV heads); QK-Norm and partial RoPE in QSA layers only
+- QSA: each query attends to all tokens in selected complete micro-blocks plus visible tokens in its current block
+- Gated Residual with 4 branches: GR Read RMSNorms each branch and takes an element-wise gated average as the sublayer input; GR Write adds R_i <- R_i + s_i y to every branch; final GR read before the output layer
+- N-gram embedding (20B, bigrams/trigrams) at layer 2; MoE: 8 of 256 routed experts plus 1 shared
 
 ### 1. Token embedding
 
-Each token id $x_t$ selects one row of the learned embedding matrix. No position vector is added here; position enters inside attention. A hashed n-gram embedding adds context from the preceding tokens at an early layer:
+Each token id $x_t$ selects one row of the learned embedding matrix. No position vector is added here; position enters inside attention. A hashed n-gram embedding adds context from the preceding tokens at an early layer: Here $|V| \approx$ 248k and $d_{\text{model}} = 2{,}048$.
 
 $$
 h^{(0)}_t = W_E[x_t] \in \mathbb{R}^{d_{\text{model}}}, \qquad W_E \in \mathbb{R}^{|V| \times d_{\text{model}}}
@@ -84,6 +102,8 @@ RoPE rotates each 2-D pair of query/key channels by an angle proportional to the
 $$
 \mathrm{RoPE}(x, t)_{[2j,2j+1]} = \begin{pmatrix}\cos t\theta_j & -\sin t\theta_j\\ \sin t\theta_j & \cos t\theta_j\end{pmatrix}\begin{pmatrix}x_{2j}\\x_{2j+1}\end{pmatrix},\qquad \theta_j = b^{-2j/d_h}
 $$
+
+Partial RoPE (p-RoPE) rotates only a fraction of each head's channels and leaves the rest position-free.
 
 #### QK-Norm
 
@@ -131,14 +151,14 @@ $$
 
 ### 4b. Mixture of experts
 
-Each MoE layer holds $E$ expert FFNs (SwiGLU). A router scores them and sends each token to the top $k$.
+Each MoE layer holds $256$ expert FFNs (SwiGLU). A router scores them and sends each token to the top $8$. A shared expert always runs.
 
 $$
-s_j = \mathrm{softmax}_j(x\, W_r),\qquad \mathcal{T} = \mathrm{TopK}(\{s_j\}_{j=1}^{E},\, k),\qquad g_j = \frac{s_j}{\sum_{j'\in\mathcal{T}} s_{j'}}
+s_j = \mathrm{softmax}_j(x\, W_r),\qquad \mathcal{T} = \mathrm{TopK}(\{s_j\}_{j=1}^{256},\, 8),\qquad g_j = \frac{s_j}{\sum_{j'\in\mathcal{T}} s_{j'}}
 $$
 
 $$
-\mathrm{MoE}(x) = \sum_{j\in\mathcal{T}} g_j\, \mathrm{FFN}_j(x)
+\mathrm{MoE}(x) = \sum_{j\in\mathcal{T}} g_j\, \mathrm{FFN}_j(x) + \mathrm{FFN}_{\text{shared}}(x)
 $$
 
 ### 5. Decoder block and residual stream
@@ -151,21 +171,23 @@ $$
 
 ### Gated residuals
 
-The residual is split into several branches. Each sublayer reads a gated, normalized mix of them and writes back with its own gate:
+The residual is split into 4 branches. GR Read normalizes each branch and takes a gated average as the sublayer input; GR Write adds the output back to every branch with a scalar gate:
 
 $$
-x^{\text{in}} = \sum_{b=1}^{4} \sigma(g_b)\,\mathrm{RMSNorm}(r_b),\qquad r_b \leftarrow r_b + \sigma(g'_b)\, F(x^{\text{in}})
+x^{\text{in}} = \sum_{b=1}^{4} \sigma(g_b) \odot \mathrm{RMSNorm}(r_b),\qquad r_b \leftarrow r_b + s_b\, F(x^{\text{in}})
 $$
 
 ### 6. Layer stack
 
-Layer mix: **30 Gated DeltaNet + 10 QSA**. With a 3:1 ratio, layer $\ell$ uses full (softmax) attention when $\ell \bmod 4 = 0$, and the cheaper mixer otherwise.
+Layer mix: **30 Gated DeltaNet + 10 QSA**. With a 3:1 ratio, layer $\ell$ uses full (softmax) attention when $\ell \bmod 4 = 0$, and the linear-time mixer otherwise.
 
 $$
-h^{(L)} = \big(\mathrm{Block}_L \circ \cdots \circ \mathrm{Block}_1\big)\big(h^{(0)}\big)
+h^{(40)} = \big(\mathrm{Block}_{40} \circ \cdots \circ \mathrm{Block}_1\big)\big(h^{(0)}\big)
 $$
 
-KV cache per token (bf16, from the fact sheet): 20.625 KiB (main keys and values plus pooled indexer keys) · Very low. For softmax-attention layers it is $2\, n_{kv}\, d_h$ values per layer. Recurrent layers keep a fixed-size state instead, whatever the context length.
+KV cache per token (from the gallery's memory calculator): 10,560 cached values over all layers, 20.625 KiB in bf16.
+
+Across the 10 QSA layers, the keys and values add 20 KiB per token. One 128-element indexer key per four tokens adds another 0.625 KiB on average. The estimate excludes fixed DeltaNet state and the incomplete four-token block. Recurrent layers keep a fixed-size state instead, whatever the context length.
 
 ### 7. Unembedding and next-token probability
 

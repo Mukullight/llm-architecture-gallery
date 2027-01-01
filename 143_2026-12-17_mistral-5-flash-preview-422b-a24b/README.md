@@ -36,11 +36,31 @@
 <!-- math-overview:start -->
 ## Math overview
 
-Notation follows [Inside the Transformer](https://factity.github.io/safe-ai/interp_test). $h^{(\ell)} \in \mathbb{R}^{T\times d_{\text{model}}}$ is the residual stream after layer $\ell$, $\bar h$ its normalized copy, $n_h$ the number of query heads, $n_{kv}$ the number of key/value heads, $d_h$ the head width, and $|V|$ the vocabulary size. Context window: 1,048,576 tokens.
+Notation follows [Inside the Transformer](https://factity.github.io/safe-ai/interp_test). $h^{(\ell)} \in \mathbb{R}^{T\times d_{\text{model}}}$ is the residual stream after layer $\ell$, $\bar h$ its normalized copy, $n_h$ the number of query heads, $n_{kv}$ the number of key/value heads, $d_h$ the head width, and $|V|$ the vocabulary size. The numbers below are read off this model's architecture diagram.
+
+| Quantity | Value |
+|---|---|
+| $d_{\text{model}}$ (embedding width) | 5,632 |
+| $L$ (decoder layers) | 52 |
+| $d_{ff}$ (dense FFN width) | 22,528 |
+| Experts per MoE layer | 10 of 512 routed + 1 shared |
+| $d_{ff}^{(e)}$ (expert width) | 7,168 |
+| $d_{\ell}$ (latent expert width) | 1,536 |
+| $\lvert V\rvert$ (vocabulary) | 262,144 |
+| Context | 1M |
+| KV cache per token | 7,680 values over all layers (15 KiB in bf16) |
+
+From the architecture diagram:
+
+- 52 blocks, 92 sublayers: 40 Gated DeltaProduct and 12 sparse MQA mixers; 36 latent MoE layers, 4 dense FFNs (blocks 1-2 and 51-52) and 12 blocks with no FFN
+- Gated DeltaProduct: 40 heads, 128 dims per query/key, 64 per value, Conv1D kernel 4, 3 Householder (delta-rule) updates per token, RMSNorm and SiLU output gate
+- Sparse MQA: 32 query heads, 1 KV head, 256 dims per head, NoPE, 8 indexer heads of size 128 picking up to 2,048 tokens per query
+- 3 residual streams with pre-RMSNorm
+- Shortcut latent MoE: sigmoid router reads the input before the mixer; routed path down-projects 5,632 to 1,536, 10 of 512 experts (width 7,168), RMSNorm and up-projects back; 1 shared expert (7,168) on the input after the mixer; clamped squared ReLU; dense FFN 5,632 to 22,528
 
 ### 1. Token embedding
 
-Each token id $x_t$ selects one row of the learned embedding matrix. No position vector is added here; position enters inside attention.
+Each token id $x_t$ selects one row of the learned embedding matrix. No position vector is added here; position enters inside attention. Here $|V| \approx$ 262,144 and $d_{\text{model}} = 5{,}632$.
 
 $$
 h^{(0)}_t = W_E[x_t] \in \mathbb{R}^{d_{\text{model}}}, \qquad W_E \in \mathbb{R}^{|V| \times d_{\text{model}}}
@@ -100,20 +120,20 @@ $$
 S_t = S_{t,n_r},\qquad o_t = S_t\, q_t
 $$
 
-### 4. Feed-forward: SwiGLU
+### 4. Feed-forward: ReLU² MLP
 
-A gated MLP: $W_1, W_3 \in \mathbb{R}^{d_{\text{model}}\times d_{ff}}$, $W_2 \in \mathbb{R}^{d_{ff}\times d_{\text{model}}}$, with no biases:
+An ungated MLP with a squared ReLU. Here $d_{\text{model}} = 5{,}632$, $d_{ff} = 22{,}528$. In formula form:
 
 $$
-\mathrm{FFN}(x) = \big(\mathrm{SiLU}(x W_1) \odot x W_3\big) W_2,\qquad \mathrm{SiLU}(z) = z\,\sigma(z)
+\mathrm{FFN}(x) = \big(\max(0,\, x W_1)\big)^2\, W_2
 $$
 
 ### 4b. Mixture of experts
 
-Each MoE layer holds $512$ expert FFNs (SwiGLU). A router scores them and sends each token to the top $10$. A shared expert always runs. LatentMoE runs the routed experts in a narrower latent space, down-projecting the token first and up-projecting the expert sum:
+Each MoE layer holds $512$ expert FFNs (ReLU² MLP). A router scores them and sends each token to the top $10$. A shared expert always runs. Each routed expert has width $d_{ff}^{(e)} = 7{,}168$. LatentMoE runs the routed experts in a narrower latent space, down-projecting the token first and up-projecting the expert sum. Here the latent width is $d_{\ell} = 1{,}536$ (from $d_{\text{model}} = 5{,}632$). The shared expert stays at full width. The MoE is a shortcut branch: it reads the stream earlier in the block and its output is added at the end of the block, so it runs in parallel with the attention sublayers (section 5).
 
 $$
-s_j = \mathrm{softmax}_j(x\, W_r),\qquad \mathcal{T} = \mathrm{TopK}(\{s_j\}_{j=1}^{512},\, 10),\qquad g_j = \frac{s_j}{\sum_{j'\in\mathcal{T}} s_{j'}}
+s_j = \sigma(x\, e_j),\qquad \mathcal{T} = \mathrm{TopK}(\{s_j\}_{j=1}^{512},\, 10),\qquad g_j = \frac{s_j}{\sum_{j'\in\mathcal{T}} s_{j'}}
 $$
 
 $$
@@ -128,15 +148,35 @@ $$
 u^{(\ell)} = h^{(\ell-1)} + \mathrm{Mix}\big(\mathrm{RMSNorm}(h^{(\ell-1)})\big),\qquad h^{(\ell)} = u^{(\ell)} + \mathrm{MoE}\big(\mathrm{RMSNorm}(u^{(\ell)})\big)
 $$
 
+### Shortcut MoE
+
+The MoE branch reads the stream part-way through the block, and its output is added only at the end, so it overlaps with the dense sublayers in between:
+
+$$
+h^{(\ell)} = \mathrm{DenseSublayers}\big(h^{(\ell-1)}\big) + \mathrm{MoE}\big(\mathrm{RMSNorm}(h^{\text{mid}})\big)
+$$
+
+### Manifold-constrained hyper-connections (mHC)
+
+The residual stream widens to $n = 3$ parallel streams $H \in \mathbb{R}^{n\times d}$. Learned maps read from the streams, write to them, and mix them. The mixing matrix is kept doubly stochastic (Sinkhorn), so the signal norm stays stable:
+
+$$
+H^{(\ell)} = \mathcal{H}^{\text{res}}_\ell\, H^{(\ell-1)} + (\mathcal{H}^{\text{post}}_\ell)^{\top}\, F\big(\mathcal{H}^{\text{pre}}_\ell H^{(\ell-1)}\big),\qquad \mathcal{H}^{\text{res}}_\ell \in \text{Birkhoff polytope}
+$$
+
+Before the final norm an mHC head mixes the 3 streams back into one (3 to 1).
+
 ### 6. Layer stack
 
 Layer mix: **52 blocks (40 Gated DeltaProduct + 12 sparse MQA). 36 use shortcut latent MoE, 4 use a dense FFN, and 12 skip the FFN.**.
 
 $$
-h^{(L)} = \big(\mathrm{Block}_L \circ \cdots \circ \mathrm{Block}_1\big)\big(h^{(0)}\big)
+h^{(52)} = \big(\mathrm{Block}_{52} \circ \cdots \circ \mathrm{Block}_1\big)\big(h^{(0)}\big)
 $$
 
-KV cache per token (bf16, from the fact sheet): 15 KiB (includes indexer keys) · Very low. For softmax-attention layers it is $2\, n_{kv}\, d_h$ values per layer. Recurrent layers keep a fixed-size state instead, whatever the context length.
+KV cache per token (from the gallery's memory calculator): 7,680 cached values over all layers, 15 KiB in bf16.
+
+Each of the 12 sparse MQA layers stores a 256-element key, a 256-element value, and a 128-element indexer key per token. The estimate excludes the fixed-size Gated DeltaProduct state and the multi-token predictor. Recurrent layers keep a fixed-size state instead, whatever the context length.
 
 ### 7. Unembedding and next-token probability
 
