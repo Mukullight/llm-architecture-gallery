@@ -1,0 +1,44 @@
+{
+  "name": "Llama 3 (8B)",
+  "slug": "llama-3-8b",
+  "date": "2024-04-18",
+  "company": "Meta",
+  "decoder": "Dense",
+  "scale": "8B parameters",
+  "summary": "Reference dense Llama stack used to contrast OLMo 2's normalization and attention choices.",
+  "image": "https://sebastianraschka.com/llm-architecture-gallery/images/architectures/llama-3-8b.webp",
+  "fact_sheet": "https://sebastianraschka.com/llm-architecture-gallery/models/llama-3-8b/",
+  "order": 2,
+  "facts": {
+    "Architecture and specifications": {
+      "Scale": "8B parameters",
+      "Context (tokens)": "8,192",
+      "License": "Llama 3 Community License Agreement",
+      "Model release date": "2024-04-18",
+      "Decoder type": "Dense",
+      "Attention": "GQA with RoPE",
+      "Layer mix": "32 GQA",
+      "KV cache / token (bf16)": "128 KiB · Moderate",
+      "Key detail": "Pre-norm baseline; wider than OLMo 2 at a similar scale."
+    },
+    "Training and benchmarks": {
+      "Pretraining data": ">15T tokens Pretraining budget for the original April 2024 Llama 3 release.",
+      "Post-training methods": "SFT, DPO, RLHF The Instruct variant uses SFT, rejection sampling, PPO, and DPO with preference rankings. These stages apply to the instruct counterpart of the gallery's base configuration.",
+      "AA Intelligence Index v4.3.2": "Total score 4.8 General N/A Scientific 2.5 Coding N/A Agents N/A"
+    },
+    "Further reading and tools": {}
+  },
+  "related_concepts": [
+    "RMSNorm",
+    "GQA",
+    "RoPE"
+  ],
+  "links": {
+    "Architecture source": "https://magazine.sebastianraschka.com/p/the-big-llm-architecture-comparison#%C2%A723-olmo-2-summary",
+    "Model configuration": "https://huggingface.co/meta-llama/Meta-Llama-3-8B/blob/main/config.json",
+    "Technical report": "https://arxiv.org/pdf/2407.21783",
+    "From-scratch implementation": "https://github.com/rasbt/LLMs-from-scratch/tree/main/ch05/07_gpt_to_llama",
+    "Model license": "https://huggingface.co/meta-llama/Meta-Llama-3-8B/blob/main/LICENSE",
+    "Estimate memory for Llama 3 8B": "https://sebastianraschka.com/llm-architecture-gallery/memory-calculator/?model=llama-3-8b"
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "name": "INTELLECT-3 (106B)",
+  "slug": "intellect-3",
+  "date": "2025-11-26",
+  "company": "Prime Intellect",
+  "decoder": "Sparse MoE",
+  "scale": "106B total, 12B active (11.3% active)",
+  "summary": "Large-scale RL post-training of GLM-4.5-Air that keeps the compact 106B sparse MoE backbone intact.",
+  "image": "https://sebastianraschka.com/llm-architecture-gallery/images/architectures/intellect-3.webp",
+  "fact_sheet": "https://sebastianraschka.com/llm-architecture-gallery/models/intellect-3/",
+  "order": 34,
+  "facts": {
+    "Architecture and specifications": {
+      "Scale": "106B total, 12B active (11.3% active)",
+      "Context (tokens)": "131,072 in config",
+      "License": "MIT License",
+      "Model release date": "2025-11-26",
+      "Decoder type": "Sparse MoE",
+      "Attention": "GQA",
+      "Layer mix": "46 GQA",
+      "KV cache / token (bf16)": "184 KiB · High",
+      "Key detail": "Prime Intellect kept GLM-4.5-Air's 46 decoder layers for SFT and RL. The released checkpoint omits the base model's MTP head."
+    },
+    "Training and benchmarks": {
+      "Pretraining data": "Not disclosed Post-trained from GLM-4.5-Air-Base. A pretraining-token total for that Air base is not disclosed in the checked sources.",
+      "Post-training methods": "SFT, RLVR Two SFT phases are followed by large-scale RL with verifiable rewards across reasoning and agentic tasks.",
+      "AA Intelligence Index v4.3.2": "Total score 10.6 General N/A Scientific 6.7 Coding N/A Agents N/A"
+    },
+    "Further reading and tools": {}
+  },
+  "related_concepts": [
+    "RMSNorm",
+    "GQA",
+    "MoE",
+    "RoPE"
+  ],
+  "links": {
+    "Model configuration": "https://huggingface.co/PrimeIntellect/INTELLECT-3/blob/main/config.json",
+    "Technical report": "https://storage.googleapis.com/intellect-3-paper/INTELLECT_3_Technical_Report.pdf",
+    "Model license": "https://huggingface.co/PrimeIntellect/INTELLECT-3/blob/main/README.md",
+    "Estimate memory for INTELLECT-3": "https://sebastianraschka.com/llm-architecture-gallery/memory-calculator/?model=intellect-3"
+  }
+}

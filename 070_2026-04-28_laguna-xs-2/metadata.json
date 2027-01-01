@@ -1,0 +1,46 @@
+{
+  "name": "Laguna XS.2 (33B)",
+  "slug": "laguna-xs-2",
+  "date": "2026-04-28",
+  "company": "Poolside",
+  "decoder": "Sparse MoE",
+  "scale": "33B total, 3B active (9.1% active)",
+  "summary": "Poolside's open-weight agentic coding MoE uses mixed sliding-window/global attention and activates only 3B of 33B parameters per token.",
+  "image": "https://sebastianraschka.com/llm-architecture-gallery/images/architectures/laguna-xs2.webp",
+  "fact_sheet": "https://sebastianraschka.com/llm-architecture-gallery/models/laguna-xs-2/",
+  "order": 70,
+  "facts": {
+    "Architecture and specifications": {
+      "Scale": "33B total, 3B active (9.1% active)",
+      "Context (tokens)": "262,144",
+      "License": "Apache License 2.0",
+      "Model release date": "2026-04-28",
+      "Decoder type": "Sparse MoE",
+      "Attention": "Gated GQA with QK-Norm and 3:1 sliding-window/global attention",
+      "Layer mix": "30 sliding-window + 10 global",
+      "KV cache / token (bf16)": "160 KiB · Moderate",
+      "Key detail": "Uses per-layer query-head counts, a 512-token SWA window, sigmoid MoE routing, and one shared expert alongside the top-8 routed experts."
+    },
+    "Training and benchmarks": {
+      "Pretraining data": ">30T tokens Pretraining tokens seen, sampled from a pool of about 27T unique tokens. The corpus size and training budget are different quantities.",
+      "Post-training methods": "SFT, RLVR Supervised instruction tuning is followed by reinforcement learning with verifiable rewards using CISPO."
+    },
+    "Further reading and tools": {}
+  },
+  "related_concepts": [
+    "RMSNorm",
+    "GQA",
+    "QK-Norm",
+    "SWA",
+    "MoE",
+    "Attention Budgeting",
+    "RoPE"
+  ],
+  "links": {
+    "Architecture source": "https://magazine.sebastianraschka.com/p/recent-developments-in-llm-architectures#%C2%A73-layer-wise-attention-budgeting-laguna-xs2",
+    "Model configuration": "https://huggingface.co/poolside/Laguna-XS.2/blob/main/config.json",
+    "Technical report": "https://poolside.ai/assets/laguna/laguna-m1-xs2-technical-report.pdf",
+    "Model license": "https://huggingface.co/poolside/Laguna-XS.2/blob/main/LICENSE.md",
+    "Estimate memory for Laguna XS.2": "https://sebastianraschka.com/llm-architecture-gallery/memory-calculator/?model=laguna-xs-2"
+  }
+}

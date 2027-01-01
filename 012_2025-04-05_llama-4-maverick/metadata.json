@@ -1,0 +1,46 @@
+{
+  "name": "Llama 4 Maverick (400B)",
+  "slug": "llama-4-maverick",
+  "date": "2025-04-05",
+  "company": "Meta",
+  "decoder": "Sparse MoE",
+  "scale": "400B total, 17B active (4.3% active)",
+  "summary": "Meta's large MoE follows the DeepSeek V3 playbook but with a more conventional attention stack.",
+  "image": "https://sebastianraschka.com/llm-architecture-gallery/images/architectures/llama-4-maverick-400b.webp",
+  "fact_sheet": "https://sebastianraschka.com/llm-architecture-gallery/models/llama-4-maverick/",
+  "order": 12,
+  "facts": {
+    "Architecture and specifications": {
+      "Scale": "400B total, 17B active (4.3% active)",
+      "Context (tokens)": "1,000,000",
+      "License": "Llama 4 Community License Agreement",
+      "Model release date": "2025-04-05",
+      "Decoder type": "Sparse MoE",
+      "Attention": "GQA with RoPE in chunked layers and NoPE in full-attention layers",
+      "Layer mix": "36 chunked + 12 full GQA",
+      "KV cache / token (bf16)": "192 KiB · High",
+      "Key detail": "Alternates dense and MoE blocks and uses fewer, larger experts than DeepSeek V3."
+    },
+    "Training and benchmarks": {
+      "Pretraining data": "~22T tokens Pretraining-token count reported for Maverick, including its multimodal training data.",
+      "Post-training methods": "SFT, RL, DPO The Maverick Instruct recipe uses SFT, online RL, and a final lightweight DPO stage.",
+      "AA Intelligence Index v5.0.2": "Total score N/A Knowledge Work 0.2 Coding N/A Science N/A General N/A",
+      "AA Intelligence Index v4.3.2": "Total score 9.3 General 18.8 Scientific 2.5 Coding 15.9 Agents 0.0"
+    },
+    "Further reading and tools": {}
+  },
+  "related_concepts": [
+    "RMSNorm",
+    "GQA",
+    "MoE",
+    "RoPE",
+    "NoPE"
+  ],
+  "links": {
+    "Architecture source": "https://magazine.sebastianraschka.com/p/the-big-llm-architecture-comparison#%C2%A75-llama-4",
+    "Model configuration": "https://huggingface.co/meta-llama/Llama-4-Maverick-17B-128E-Instruct/blob/main/config.json",
+    "Technical report": "https://ai.meta.com/blog/llama-4-multimodal-intelligence/",
+    "Model license": "https://huggingface.co/meta-llama/Llama-4-Maverick",
+    "Estimate memory for Llama 4 Maverick": "https://sebastianraschka.com/llm-architecture-gallery/memory-calculator/?model=llama-4-maverick"
+  }
+}

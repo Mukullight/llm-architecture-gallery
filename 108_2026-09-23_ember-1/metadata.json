@@ -1,0 +1,47 @@
+{
+  "name": "Ember-1 (2.8T)",
+  "slug": "ember-1",
+  "date": "2026-09-23",
+  "company": "Fireworks AI",
+  "decoder": "Sparse hybrid",
+  "scale": "2.8T total, 104B active (3.7% active)",
+  "summary": "Fireworks' Kimi K3 derivative, post-trained for shorter reasoning traces. Architecture details follow the published Kimi K3 base model; the diagram focuses on its text backbone.",
+  "image": "https://sebastianraschka.com/llm-architecture-gallery/images/architectures/ember-1.webp",
+  "fact_sheet": "https://sebastianraschka.com/llm-architecture-gallery/models/ember-1/",
+  "order": 108,
+  "facts": {
+    "Architecture and specifications": {
+      "Scale": "2.8T total, 104B active (3.7% active)",
+      "Context (tokens)": "1,048,576",
+      "License": "N/A",
+      "Model release date": "2026-09-23",
+      "Decoder type": "Sparse hybrid",
+      "Attention": "3:1 Kimi Delta Attention and Gated MLA with NoPE",
+      "Layer mix": "69 KDA + 24 Gated MLA",
+      "KV cache / token (bf16)": "27 KiB · Low",
+      "Key detail": "Inherits Kimi K3's eight Block Attention Residual groups and Stable LatentMoE, with one dense layer followed by 92 MoE layers."
+    },
+    "Training and benchmarks": {
+      "Pretraining data": "Not disclosed Derived from Kimi K3; the release does not disclose a pretraining-token total.",
+      "Post-training methods": "Not disclosed The release describes additional training to shorten reasoning but does not name its training stages."
+    },
+    "Further reading and tools": {}
+  },
+  "related_concepts": [
+    "RMSNorm",
+    "NoPE",
+    "MLA",
+    "Gated Attention",
+    "Hybrid Attention",
+    "ShortConv",
+    "Attention Residuals",
+    "LatentMoE",
+    "MoE"
+  ],
+  "links": {
+    "Architecture source": "https://fireworks.ai/blog/ember-1",
+    "Model configuration": "https://huggingface.co/moonshotai/Kimi-K3/blob/main/config.json",
+    "Technical report": "https://fireworks.ai/blog/ember-1",
+    "Estimate memory for Ember-1": "https://sebastianraschka.com/llm-architecture-gallery/memory-calculator/?model=ember-1"
+  }
+}

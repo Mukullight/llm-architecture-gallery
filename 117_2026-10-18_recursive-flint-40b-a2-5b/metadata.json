@@ -1,0 +1,47 @@
+{
+  "name": "Recursive Flint (40B-A2.5B)",
+  "slug": "recursive-flint-40b-a2-5b",
+  "date": "2026-10-18",
+  "company": "Recursive",
+  "decoder": "Sparse MoE",
+  "scale": "39.8B total, 2.5B active (6.3% active)",
+  "summary": "Recursive's coding model uses two dense FFN layers followed by 47 MoE layers. The active-parameter count includes the output head.",
+  "image": "https://sebastianraschka.com/llm-architecture-gallery/images/architectures/recursive-flint.webp",
+  "fact_sheet": "https://sebastianraschka.com/llm-architecture-gallery/models/recursive-flint-40b-a2-5b/",
+  "order": 117,
+  "facts": {
+    "Architecture and specifications": {
+      "Scale": "39.8B total, 2.5B active (6.3% active)",
+      "Context (tokens)": "262,144 configured; 512k supported",
+      "Vocabulary": "150,144",
+      "License": "Apache License 2.0",
+      "Model release date": "2026-10-18",
+      "Decoder type": "Sparse MoE",
+      "Attention": "GQA with QK-Norm, learned attention sinks, and sliding-window/global attention",
+      "Layer mix": "35 sliding-window + 14 global GQA",
+      "KV cache / token (bf16)": "98 KiB · Moderate",
+      "Key detail": "Uses top-6 routing over 256 experts plus one shared expert, with RoPE in local layers, NoPE in global layers, and a local window covering the current token and 512 preceding tokens."
+    },
+    "Training and benchmarks": {
+      "Pretraining data": "Not disclosed The card describes training from scratch but omits the token count.",
+      "Post-training methods": "SFT, RL The card explicitly lists supervised fine-tuning and reinforcement learning after pretraining and mid-training."
+    },
+    "Further reading and tools": {}
+  },
+  "related_concepts": [
+    "RMSNorm",
+    "GQA",
+    "SWA",
+    "MoE",
+    "QK-Norm",
+    "RoPE",
+    "NoPE",
+    "SiLU"
+  ],
+  "links": {
+    "Model configuration": "https://huggingface.co/RecursiveSI/flint/blob/main/config.json",
+    "Technical report": "https://recursive.com/updates/introducing-recursive-flint",
+    "Model license": "https://huggingface.co/RecursiveSI/flint/blob/main/README.md",
+    "Estimate memory for Recursive Flint 40B-A2.5B": "https://sebastianraschka.com/llm-architecture-gallery/memory-calculator/?model=recursive-flint-40b-a2-5b"
+  }
+}

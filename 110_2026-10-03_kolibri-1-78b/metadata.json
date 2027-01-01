@@ -1,0 +1,47 @@
+{
+  "name": "Kolibri-1 (78B)",
+  "slug": "kolibri-1-78b",
+  "date": "2026-10-03",
+  "company": "Aleph Alpha",
+  "decoder": "Sparse MoE",
+  "scale": "78B total, 3.46B active (4.4% active)",
+  "summary": "Aleph Alpha's German-English reasoning model uses 50 MoE blocks with a 4:1 mix of sliding-window and global GQA.",
+  "image": "https://sebastianraschka.com/llm-architecture-gallery/images/architectures/kolibri-1.webp",
+  "fact_sheet": "https://sebastianraschka.com/llm-architecture-gallery/models/kolibri-1-78b/",
+  "order": 110,
+  "facts": {
+    "Architecture and specifications": {
+      "Scale": "78B total, 3.46B active (4.4% active)",
+      "Context (tokens)": "262,144 native; 1,048,576 extrapolated",
+      "Vocabulary": "128,000",
+      "License": "Apache License 2.0",
+      "Model release date": "2026-10-03",
+      "Decoder type": "Sparse MoE",
+      "Attention": "GQA with QK-Norm and 4:1 sliding-window/global attention",
+      "Layer mix": "40 sliding-window + 10 global GQA",
+      "KV cache / token (bf16)": "100 KiB · Moderate",
+      "Key detail": "Uses top-6 routing over 384 experts plus one shared expert, with sandwich RMSNorm, RoPE in local layers, and NoPE in global layers."
+    },
+    "Training and benchmarks": {
+      "Pretraining data": "~24T tokens Includes 20T pretraining, 3.4T midtraining, and 200B context-extension tokens; the report rounds the combined budget to 24T.",
+      "Post-training methods": "SFT, RLVR, Distillation SFT is followed by RL with verifiable rewards across 38 environments, with targeted on-policy self-distillation for low-reward groups."
+    },
+    "Further reading and tools": {}
+  },
+  "related_concepts": [
+    "RMSNorm",
+    "GQA",
+    "SWA",
+    "MoE",
+    "QK-Norm",
+    "RoPE",
+    "NoPE",
+    "SiLU"
+  ],
+  "links": {
+    "Model configuration": "https://huggingface.co/Aleph-Alpha/Kolibri-1/blob/main/config.json",
+    "Technical report": "https://aleph-alpha.com/downloads/tech-report.pdf",
+    "Model license": "https://huggingface.co/Aleph-Alpha/Kolibri-1/blob/main/README.md",
+    "Estimate memory for Kolibri-1 78B": "https://sebastianraschka.com/llm-architecture-gallery/memory-calculator/?model=kolibri-1-78b"
+  }
+}

@@ -1,0 +1,45 @@
+{
+  "name": "Gemma 4 (12B)",
+  "slug": "gemma-4-12b",
+  "date": "2026-06-03",
+  "company": "Google",
+  "decoder": "Dense",
+  "scale": "12B parameters",
+  "summary": "Dense Gemma 4 12B Unified uses an encoder-free multimodal input path, while its text decoder keeps the 31B-style local-global attention recipe.",
+  "image": "https://sebastianraschka.com/llm-architecture-gallery/images/architectures/gemma-4-12b.webp",
+  "fact_sheet": "https://sebastianraschka.com/llm-architecture-gallery/models/gemma-4-12b/",
+  "order": 78,
+  "facts": {
+    "Architecture and specifications": {
+      "Scale": "12B parameters",
+      "Context (tokens)": "262,144",
+      "Vocabulary": "262,144 (~262k)",
+      "License": "Apache License 2.0",
+      "Model release date": "2026-06-03",
+      "Decoder type": "Dense",
+      "Attention": "GQA with QK-Norm, unified K/V on global layers, p-RoPE on global layers, and 5:1 sliding-window/global attention",
+      "Layer mix": "40 sliding-window + 8 global",
+      "KV cache / token (bf16)": "330 KiB (compact global K=V layout) · Very high",
+      "Key detail": "Figure shows the 48-layer text decoder; the full 12B Unified model also projects audio, image, and video inputs directly into the decoder input stream."
+    },
+    "Training and benchmarks": {
+      "Pretraining data": "Not disclosed No per-model pretraining-token count is published.",
+      "Post-training methods": "Instruction tuning IT variant; the report refers to Gemma 3-like post-training without itemizing alignment stages.",
+      "AA Intelligence Index v4.3.2": "Total score 9.4 General N/A Scientific 3.2 Coding N/A Agents N/A"
+    },
+    "Further reading and tools": {}
+  },
+  "related_concepts": [
+    "RMSNorm",
+    "QK-Norm",
+    "GQA",
+    "SWA",
+    "RoPE"
+  ],
+  "links": {
+    "Model configuration": "https://huggingface.co/google/gemma-4-12B-it/blob/main/config.json",
+    "Technical report": "https://developers.googleblog.com/gemma-4-12b-the-developer-guide/",
+    "Model license": "https://ai.google.dev/gemma/docs/core/model_card_4",
+    "Estimate memory for Gemma 4 12B": "https://sebastianraschka.com/llm-architecture-gallery/memory-calculator/?model=gemma-4-12b"
+  }
+}

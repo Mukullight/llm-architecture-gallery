@@ -1,0 +1,44 @@
+{
+  "name": "Nanbeige 4.3 (33B)",
+  "slug": "nanbeige-4-3-33b",
+  "date": "2026-10-24",
+  "company": "BOSS Zhipin",
+  "decoder": "Dense",
+  "scale": "33B parameters",
+  "summary": "Dense model for coding and tool-use agents, with a 52-layer Llama-style decoder and a 524,288-token context.",
+  "image": "https://sebastianraschka.com/llm-architecture-gallery/images/architectures/nanbeige-4-3-33b.webp",
+  "fact_sheet": "https://sebastianraschka.com/llm-architecture-gallery/models/nanbeige-4-3-33b/",
+  "order": 120,
+  "facts": {
+    "Architecture and specifications": {
+      "Scale": "33B parameters",
+      "Context (tokens)": "524,288",
+      "Vocabulary": "166,912 (~167k)",
+      "License": "Apache License 2.0",
+      "Model release date": "2026-10-24",
+      "Decoder type": "Dense",
+      "Attention": "GQA with RoPE",
+      "Layer mix": "52 GQA",
+      "KV cache / token (bf16)": "208 KiB · High",
+      "Key detail": "Uses 52 distinct decoder layers with 56 query heads, 8 KV heads, and untied input and output embeddings."
+    },
+    "Training and benchmarks": {
+      "Pretraining data": "Not disclosed The model and base-model cards do not disclose the pretraining token count for Nanbeige4.3-33B-Base.",
+      "Post-training methods": "Not disclosed The released chat model is derived from Nanbeige4.3-33B-Base, but its model card does not specify the post-training methods.",
+      "AA Intelligence Index v5.1": "Total score N/A Knowledge Work N/A Coding 18.1 Science N/A General 23.8",
+      "AA Intelligence Index v5.0.2": "Total score 20.4 Knowledge Work 32.7 Coding 18.1 Science 6.8 General 23.8"
+    },
+    "Further reading and tools": {}
+  },
+  "related_concepts": [
+    "RMSNorm",
+    "GQA",
+    "RoPE",
+    "SiLU"
+  ],
+  "links": {
+    "Model configuration": "https://huggingface.co/Nanbeige/Nanbeige4.3-33B/blob/main/config.json",
+    "Model license": "https://huggingface.co/Nanbeige/Nanbeige4.3-33B/blob/main/README.md",
+    "Estimate memory for Nanbeige 4.3 33B": "https://sebastianraschka.com/llm-architecture-gallery/memory-calculator/?model=nanbeige-4-3-33b"
+  }
+}

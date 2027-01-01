@@ -1,0 +1,50 @@
+{
+  "name": "Muse Glimmer (30B)",
+  "slug": "muse-glimmer-30b",
+  "date": "2026-08-10",
+  "company": "Meta",
+  "decoder": "Dense",
+  "scale": "29.6B parameters (including perception encoder)",
+  "summary": "Meta's dense 29.6B multimodal model combines a 52-layer sandwich-norm decoder with gated GQA and a separate perception encoder; the figure focuses on the text backbone.",
+  "image": "https://sebastianraschka.com/llm-architecture-gallery/images/architectures/muse-glimmer-30b.webp",
+  "fact_sheet": "https://sebastianraschka.com/llm-architecture-gallery/models/muse-glimmer-30b/",
+  "order": 97,
+  "facts": {
+    "Architecture and specifications": {
+      "Scale": "29.6B parameters (including perception encoder)",
+      "Context (tokens)": "131,072+",
+      "Vocabulary": "202,048 (~202k)",
+      "License": "Apache License 2.0",
+      "Model release date": "2026-08-10",
+      "Decoder type": "Dense",
+      "Attention": "Gated GQA with scaleless QK-Norm, local-only RoPE, global NoPE, and 3:1 sliding-window/global attention",
+      "Layer mix": "39 sliding-window + 13 global gated GQA",
+      "KV cache / token (bf16)": "52 KiB · Low",
+      "Key detail": "Applies RoPE only in 2,048-token local layers, uses NoPE in global layers, and gates the attention output before projection."
+    },
+    "Training and benchmarks": {
+      "Pretraining data": "Not disclosed The report describes pretraining through logit co-distillation and later mid-training, but does not report total training tokens.",
+      "Post-training methods": "SFT, Distillation, RL Supervised fine-tuning, on-policy distillation from Muse Spark, and reinforcement learning.",
+      "AA Intelligence Index v5.1": "Total score N/A Knowledge Work N/A Coding 1.0 Science N/A General 18.1",
+      "AA Intelligence Index v5.0.2": "Total score 6.3 Knowledge Work 3.4 Coding 1.0 Science 2.8 General 18.1",
+      "AA Intelligence Index v4.3.2": "Total score 17.5 General 29.2 Scientific 12.3 Coding 22.7 Agents 5.9"
+    },
+    "Further reading and tools": {}
+  },
+  "related_concepts": [
+    "RMSNorm",
+    "GQA",
+    "QK-Norm",
+    "SWA",
+    "Gated Attention",
+    "NoPE",
+    "RoPE",
+    "SiLU"
+  ],
+  "links": {
+    "Model configuration": "https://huggingface.co/meta-models/Muse-Glimmer-30B/blob/main/config.json",
+    "Technical report": "https://research.meta.ai/static/muse-glimmer-methodology",
+    "Model license": "https://huggingface.co/meta-models/Muse-Glimmer-30B/blob/main/LICENSE",
+    "Estimate memory for Muse Glimmer 30B": "https://sebastianraschka.com/llm-architecture-gallery/memory-calculator/?model=muse-glimmer-30b"
+  }
+}

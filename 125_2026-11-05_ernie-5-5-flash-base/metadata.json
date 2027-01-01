@@ -1,0 +1,50 @@
+{
+  "name": "ERNIE 5.5 Flash Base (280B)",
+  "slug": "ernie-5-5-flash-base",
+  "date": "2026-11-05",
+  "company": "Baidu",
+  "decoder": "Sparse MoE",
+  "scale": "280B total, 14B active (5.0% active)",
+  "summary": "Text-only base model with 37 heavily compressed attention layers and 6 MLA/DSA layers. Pretrained with up to 128K tokens of context; fine-tuning and inference support 1M tokens.",
+  "image": "https://sebastianraschka.com/llm-architecture-gallery/images/architectures/ernie-5-5-flash-base.webp",
+  "fact_sheet": "https://sebastianraschka.com/llm-architecture-gallery/models/ernie-5-5-flash-base/",
+  "order": 125,
+  "facts": {
+    "Architecture and specifications": {
+      "Scale": "280B total, 14B active (5.0% active)",
+      "Context (tokens)": "1,048,576",
+      "Vocabulary": "201,216 (~201k)",
+      "License": "ERNIE 5.5 Flash Base Model License Agreement v1.0",
+      "Model release date": "2026-11-05",
+      "Decoder type": "Sparse MoE",
+      "Attention": "Gated HCA and MLA with DeepSeek Sparse Attention, VHA, and QK-Norm",
+      "Layer mix": "37 HCA + 6 MLA/DSA; 1 dense FFN + 42 latent MoE",
+      "KV cache / token (bf16)": "8.5390625 KiB (growing global cache only) · Very low",
+      "Key detail": "Four-stream mHC surrounds attention and latent MoE. Two sigmoid routers select 10 of 512 routed experts, alongside one always-active shared expert. ECHO reuses the final backbone layer for multi-token prediction."
+    },
+    "Training and benchmarks": {
+      "Pretraining data": "33.5T tokens Text-only pretraining from scratch.",
+      "Post-training methods": "None (base model) Released at the end of pretraining, before any mid-training or post-training."
+    },
+    "Further reading and tools": {}
+  },
+  "related_concepts": [
+    "RMSNorm",
+    "CSA/HCA",
+    "MLA",
+    "DSA",
+    "Gated Attention",
+    "QK-Norm",
+    "mHC",
+    "LatentMoE",
+    "MoE",
+    "MTP",
+    "RoPE"
+  ],
+  "links": {
+    "Architecture source": "https://ernie.baidu.com/release/ernie-5-5-flash-base/",
+    "Model configuration": "https://huggingface.co/baidu/ERNIE-5.5-Flash-Base/blob/main/config.json",
+    "Model license": "https://huggingface.co/baidu/ERNIE-5.5-Flash-Base/blob/main/LICENSE",
+    "Estimate memory for ERNIE 5.5 Flash Base": "https://sebastianraschka.com/llm-architecture-gallery/memory-calculator/?model=ernie-5-5-flash-base"
+  }
+}

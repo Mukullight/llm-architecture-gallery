@@ -1,0 +1,45 @@
+{
+  "name": "Qwen3 (32B)",
+  "slug": "qwen3-32b",
+  "date": "2025-04-28",
+  "company": "Alibaba Cloud",
+  "decoder": "Dense",
+  "scale": "32B parameters",
+  "summary": "Large dense Qwen3 model that serves as the clearest like-for-like comparison for OLMo 3 32B.",
+  "image": "https://sebastianraschka.com/llm-architecture-gallery/images/architectures/qwen3-32b.webp",
+  "fact_sheet": "https://sebastianraschka.com/llm-architecture-gallery/models/qwen3-32b/",
+  "order": 16,
+  "facts": {
+    "Architecture and specifications": {
+      "Scale": "32B parameters",
+      "Context (tokens)": "32,768 native (131,072 with YaRN)",
+      "License": "Apache License 2.0",
+      "Model release date": "2025-04-28",
+      "Decoder type": "Dense",
+      "Attention": "GQA with QK-Norm",
+      "Layer mix": "64 GQA",
+      "KV cache / token (bf16)": "256 KiB · High",
+      "Key detail": "Reference dense Qwen stack with QK-Norm and 8 KV heads."
+    },
+    "Training and benchmarks": {
+      "Pretraining data": "≈36T tokens Family pretraining budget; excludes post-training.",
+      "Post-training methods": "SFT, RLVR, RLHF Cold-start/fusion SFT, reasoning RL, and general RL with human-preference rewards.",
+      "AA Intelligence Index v4.3.2": "Total score 7.3"
+    },
+    "Further reading and tools": {}
+  },
+  "related_concepts": [
+    "RMSNorm",
+    "QK-Norm",
+    "GQA",
+    "RoPE"
+  ],
+  "links": {
+    "Architecture source": "https://magazine.sebastianraschka.com/p/the-big-llm-architecture-comparison#%C2%A715-olmo-3-thinking",
+    "Model configuration": "https://huggingface.co/Qwen/Qwen3-32B/blob/main/config.json",
+    "Technical report": "https://arxiv.org/pdf/2505.09388",
+    "From-scratch implementation": "https://github.com/rasbt/LLMs-from-scratch/tree/main/ch05/11_qwen3",
+    "Model license": "https://huggingface.co/Qwen/Qwen3-32B/blob/main/LICENSE",
+    "Estimate memory for Qwen3 32B": "https://sebastianraschka.com/llm-architecture-gallery/memory-calculator/?model=qwen3-32b"
+  }
+}

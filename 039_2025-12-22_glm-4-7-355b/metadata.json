@@ -1,0 +1,47 @@
+{
+  "name": "GLM-4.7 (355B)",
+  "slug": "glm-4-7-355b",
+  "date": "2025-12-22",
+  "company": "Z.ai",
+  "decoder": "Sparse MoE",
+  "scale": "355B total, 32B active (9% active)",
+  "summary": "Immediate GLM predecessor that stays closer to the older GLM-4.5 style before the MLA shift.",
+  "image": "https://sebastianraschka.com/llm-architecture-gallery/images/architectures/glm-4-7-355b.webp",
+  "fact_sheet": "https://sebastianraschka.com/llm-architecture-gallery/models/glm-4-7-355b/",
+  "order": 39,
+  "facts": {
+    "Architecture and specifications": {
+      "Scale": "355B total, 32B active (9% active)",
+      "Context (tokens)": "202,752",
+      "License": "MIT License",
+      "Model release date": "2025-12-22",
+      "Decoder type": "Sparse MoE",
+      "Attention": "GQA with QK-Norm",
+      "Layer mix": "92 GQA",
+      "KV cache / token (bf16)": "368 KiB · Very high",
+      "Key detail": "Serves as the pre-MLA, pre-sparse-attention baseline and uses an MTP-3-style setup."
+    },
+    "Training and benchmarks": {
+      "Pretraining data": "23T tokens (inherited GLM-4.5 base) The team confirms GLM-4.5, 4.6, and 4.7 share a base model; 23T is its pretraining and mid-training budget.",
+      "Post-training methods": "SFT, RL Reprocessed SFT data followed by RL using the slime framework; the full reward recipe is not specified.",
+      "AA Intelligence Index v4.3.2": "Total score 17.4 General N/A Scientific 3.2 Coding N/A Agents N/A"
+    },
+    "Further reading and tools": {}
+  },
+  "related_concepts": [
+    "RMSNorm",
+    "QK-Norm",
+    "GQA",
+    "MLA",
+    "MoE",
+    "MTP",
+    "RoPE"
+  ],
+  "links": {
+    "Architecture source": "https://magazine.sebastianraschka.com/p/the-big-llm-architecture-comparison#%C2%A721-glm-5",
+    "Model configuration": "https://huggingface.co/zai-org/GLM-4.7/blob/main/config.json",
+    "Technical report": "https://arxiv.org/pdf/2508.06471",
+    "Model license": "https://huggingface.co/zai-org/GLM-4.7/blob/main/README.md",
+    "Estimate memory for GLM-4.7 355B": "https://sebastianraschka.com/llm-architecture-gallery/memory-calculator/?model=glm-4-7-355b"
+  }
+}

@@ -1,0 +1,45 @@
+{
+  "name": "Qwen3 (4B)",
+  "slug": "qwen3-4b",
+  "date": "2025-04-28",
+  "company": "Alibaba Cloud",
+  "decoder": "Dense",
+  "scale": "4B parameters",
+  "summary": "Mid-size dense Qwen3 model used here as a clean baseline against SmolLM3 and Tiny Aya.",
+  "image": "https://sebastianraschka.com/llm-architecture-gallery/images/architectures/qwen3-4b.webp",
+  "fact_sheet": "https://sebastianraschka.com/llm-architecture-gallery/models/qwen3-4b/",
+  "order": 17,
+  "facts": {
+    "Architecture and specifications": {
+      "Scale": "4B parameters",
+      "Context (tokens)": "32,768 native (131,072 with YaRN)",
+      "License": "Apache License 2.0",
+      "Model release date": "2025-04-28",
+      "Decoder type": "Dense",
+      "Attention": "GQA with QK-Norm",
+      "Layer mix": "36 GQA",
+      "KV cache / token (bf16)": "144 KiB · Moderate",
+      "Key detail": "Compact Qwen3 dense stack with QK-Norm and a 151k vocabulary."
+    },
+    "Training and benchmarks": {
+      "Pretraining data": "≈36T tokens Family pretraining budget; excludes post-training.",
+      "Post-training methods": "SFT, Distillation Instruction/reasoning counterpart uses response-supervised and on-policy teacher distillation. Base checkpoints have no post-training.",
+      "AA Intelligence Index v4.3.2": "Total score 6.6"
+    },
+    "Further reading and tools": {}
+  },
+  "related_concepts": [
+    "RMSNorm",
+    "QK-Norm",
+    "GQA",
+    "RoPE"
+  ],
+  "links": {
+    "Architecture source": "https://magazine.sebastianraschka.com/p/the-big-llm-architecture-comparison#%C2%A77-smollm3",
+    "Model configuration": "https://huggingface.co/Qwen/Qwen3-4B/blob/main/config.json",
+    "Technical report": "https://arxiv.org/pdf/2505.09388",
+    "From-scratch implementation": "https://github.com/rasbt/LLMs-from-scratch/tree/main/ch05/11_qwen3",
+    "Model license": "https://huggingface.co/Qwen/Qwen3-4B/blob/main/LICENSE",
+    "Estimate memory for Qwen3 4B": "https://sebastianraschka.com/llm-architecture-gallery/memory-calculator/?model=qwen3-4b"
+  }
+}

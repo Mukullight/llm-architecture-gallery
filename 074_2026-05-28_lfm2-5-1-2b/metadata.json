@@ -1,0 +1,45 @@
+{
+  "name": "LFM2.5 (1.2B)",
+  "slug": "lfm2-5-1-2b",
+  "date": "2026-05-28",
+  "company": "Liquid AI",
+  "decoder": "Dense hybrid",
+  "scale": "1.2B parameters",
+  "summary": "Liquid AI's 1.2B LFM2.5 model keeps the 16-layer hybrid LIV convolution and GQA stack at a wider hidden size.",
+  "image": "https://sebastianraschka.com/llm-architecture-gallery/images/architectures/lfm2-5-1-2b.webp",
+  "fact_sheet": "https://sebastianraschka.com/llm-architecture-gallery/models/lfm2-5-1-2b/",
+  "order": 74,
+  "facts": {
+    "Architecture and specifications": {
+      "Scale": "1.2B parameters",
+      "Context (tokens)": "32,768",
+      "Vocabulary": "65,536 (~65k)",
+      "License": "LFM Open License v1.0",
+      "Model release date": "2026-05-28",
+      "Decoder type": "Dense hybrid",
+      "Attention": "LIV convolution blocks plus GQA with QK-Norm",
+      "Layer mix": "10 LIV conv + 6 GQA",
+      "KV cache / token (bf16)": "12 KiB · Very low",
+      "Key detail": "GQA appears in layers 3, 6, 9, 11, 13, and 15 of the 16-layer stack. Its feed-forward intermediate width is 8,192."
+    },
+    "Training and benchmarks": {
+      "Pretraining data": "28T tokens Pretraining budget for the 1.2B base used by the Thinking checkpoint.",
+      "Post-training methods": "SFT, DPO, RLVR The Thinking variant uses SFT, DPO, and domain-specific RL with verifiable rewards; the final recipe also merges RL checkpoints.",
+      "AA Intelligence Index v4.3.2": "Total score 5.2 General N/A Scientific 3.1 Coding N/A Agents N/A"
+    },
+    "Further reading and tools": {}
+  },
+  "related_concepts": [
+    "RMSNorm",
+    "GQA",
+    "SiLU",
+    "RoPE",
+    "QK-Norm"
+  ],
+  "links": {
+    "Model configuration": "https://huggingface.co/LiquidAI/LFM2.5-1.2B-Thinking/blob/main/config.json",
+    "Technical report": "https://www.liquid.ai/blog/lfm2-5-1-2b-thinking-on-device-reasoning-under-1gb",
+    "Model license": "https://huggingface.co/LiquidAI/LFM2.5-1.2B-Thinking/blob/main/LICENSE",
+    "Estimate memory for LFM2.5 1.2B": "https://sebastianraschka.com/llm-architecture-gallery/memory-calculator/?model=lfm2-5-1-2b"
+  }
+}

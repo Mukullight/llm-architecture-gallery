@@ -1,0 +1,51 @@
+{
+  "name": "GLM-5.3-Flash (320B)",
+  "slug": "glm-5-3-flash",
+  "date": "2026-08-26",
+  "company": "Z.ai",
+  "decoder": "Sparse hybrid",
+  "scale": "320B total, 18B active (5.6% active)",
+  "summary": "Natively multimodal GLM refresh, previously previewed as Ox Alpha, that replaces most MLA/DSA layers with Kimi Delta Attention and adds four-stream mHC.",
+  "image": "https://sebastianraschka.com/llm-architecture-gallery/images/architectures/glm-5.3-flash.webp",
+  "fact_sheet": "https://sebastianraschka.com/llm-architecture-gallery/models/glm-5-3-flash/",
+  "order": 101,
+  "facts": {
+    "Architecture and specifications": {
+      "Scale": "320B total, 18B active (5.6% active)",
+      "Context (tokens)": "1,048,576",
+      "Vocabulary": "154,880 (~155k)",
+      "License": "MIT License",
+      "Model release date": "2026-08-26",
+      "Decoder type": "Sparse hybrid",
+      "Attention": "3:1 Kimi Delta Attention (Q/K L2 normalization) and MLA with DeepSeek Sparse Attention",
+      "Layer mix": "34 KDA + 11 MLA/DSA + 1 MTP layer",
+      "KV cache / token (bf16)": "11.6875 KiB · Very low",
+      "Key detail": "Mixes 34 Kimi Delta Attention layers with 11 MLA/DSA layers and routes residuals through four mHC streams."
+    },
+    "Training and benchmarks": {
+      "Pretraining data": "30T-token multimodal corpus Reported corpus size for a newly trained base; a separate tokens-seen total is not given.",
+      "Post-training methods": "RL The release describes frontend-coding RL with environment feedback; other alignment stages are not itemized.",
+      "AA Intelligence Index v5.1": "Total score 25.9 Knowledge Work 45.3 Coding 23.5 Science 3.5 General 30.9",
+      "AA Intelligence Index v5.0.2": "Total score 27.7 Knowledge Work 43.6 Coding 23.5 Science 12.7 General 30.9",
+      "AA Intelligence Index v4.3.2": "Total score 41.8 General 39.7 Scientific 27.6 Coding 42.2 Agents 53.0"
+    },
+    "Further reading and tools": {}
+  },
+  "related_concepts": [
+    "RMSNorm",
+    "Hybrid Attention",
+    "ShortConv",
+    "MLA",
+    "DSA",
+    "NoPE",
+    "mHC",
+    "MoE",
+    "MTP"
+  ],
+  "links": {
+    "Model configuration": "https://huggingface.co/zai-org/GLM-5.3-Flash/blob/main/config.json",
+    "Technical report": "https://arxiv.org/pdf/2602.15763",
+    "Model license": "https://huggingface.co/zai-org/GLM-5.3-Flash/blob/main/LICENSE",
+    "Estimate memory for GLM-5.3-Flash": "https://sebastianraschka.com/llm-architecture-gallery/memory-calculator/?model=glm-5-3-flash"
+  }
+}

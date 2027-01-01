@@ -1,0 +1,49 @@
+{
+  "name": "North Mini Code (30B-A3B)",
+  "slug": "north-mini-code-30b-a3b",
+  "date": "2026-06-05",
+  "company": "Cohere",
+  "decoder": "Sparse MoE",
+  "scale": "30B total, 3B active (10% active)",
+  "summary": "Cohere's compact agentic coding MoE adapts the parallel Cohere2-MoE block to a 30B total, 3B active model.",
+  "image": "https://sebastianraschka.com/llm-architecture-gallery/images/architectures/north-mini-code.webp",
+  "fact_sheet": "https://sebastianraschka.com/llm-architecture-gallery/models/north-mini-code-30b-a3b/",
+  "order": 80,
+  "facts": {
+    "Architecture and specifications": {
+      "Scale": "30B total, 3B active (10% active)",
+      "Context (tokens)": "256K input, 64K output",
+      "Vocabulary": "262,144",
+      "License": "Apache License 2.0",
+      "Model release date": "2026-06-05",
+      "Decoder type": "Sparse MoE",
+      "Attention": "8:1 GQA with 3:1 sliding-window/global attention",
+      "Layer mix": "36 sliding-window + 13 global GQA/MoE",
+      "KV cache / token (bf16)": "98 KiB · Moderate",
+      "Key detail": "Runs attention and MoE in parallel, with RoPE in sliding-window layers, NoPE in global layers, and top-8 routing over 128 experts."
+    },
+    "Training and benchmarks": {
+      "Pretraining data": "Not disclosed The model card and release article do not report a pretraining token count.",
+      "Post-training methods": "SFT, RLVR Two-stage cascaded SFT followed by asynchronous RL with verifiable rewards for coding agents.",
+      "AA Intelligence Index v5.1": "Total score 3.3 Knowledge Work 0.6 Coding 0.1 Science 0.0 General 12.3",
+      "AA Intelligence Index v5.0.2": "Total score 3.4 Knowledge Work 0.7 Coding 0.1 Science 0.4 General 12.3",
+      "AA Intelligence Index v4.3.2": "Total score 9.9 General 15.9 Scientific 5.7 Coding 19.6 Agents 0.2"
+    },
+    "Further reading and tools": {}
+  },
+  "related_concepts": [
+    "RMSNorm",
+    "GQA",
+    "SWA",
+    "MoE",
+    "RoPE",
+    "NoPE",
+    "SiLU"
+  ],
+  "links": {
+    "Model configuration": "https://huggingface.co/CohereLabs/North-Mini-Code-1.0/blob/main/config.json",
+    "Technical report": "https://huggingface.co/blog/CohereLabs/introducing-north-mini-code",
+    "Model license": "https://huggingface.co/CohereLabs/North-Mini-Code-1.0/blob/main/README.md",
+    "Estimate memory for North Mini Code 30B-A3B": "https://sebastianraschka.com/llm-architecture-gallery/memory-calculator/?model=north-mini-code-30b-a3b"
+  }
+}

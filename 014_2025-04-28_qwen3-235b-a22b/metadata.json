@@ -1,0 +1,46 @@
+{
+  "name": "Qwen3 (235B-A22B)",
+  "slug": "qwen3-235b-a22b",
+  "date": "2025-04-28",
+  "company": "Alibaba Cloud",
+  "decoder": "Sparse MoE",
+  "scale": "235B total, 22B active (9.4% active)",
+  "summary": "Large sparse Qwen variant that stays very close to DeepSeek V3 while removing the shared expert.",
+  "image": "https://sebastianraschka.com/llm-architecture-gallery/images/architectures/qwen3-235b-a22b.webp",
+  "fact_sheet": "https://sebastianraschka.com/llm-architecture-gallery/models/qwen3-235b-a22b/",
+  "order": 14,
+  "facts": {
+    "Architecture and specifications": {
+      "Scale": "235B total, 22B active (9.4% active)",
+      "Context (tokens)": "32,768 native (131,072 with YaRN)",
+      "License": "Apache License 2.0",
+      "Model release date": "2025-04-28",
+      "Decoder type": "Sparse MoE",
+      "Attention": "GQA with QK-Norm",
+      "Layer mix": "94 GQA",
+      "KV cache / token (bf16)": "188 KiB · High",
+      "Key detail": "High-capacity MoE design optimized for serving efficiency without a shared expert."
+    },
+    "Training and benchmarks": {
+      "Pretraining data": "≈36T tokens Family pretraining budget; excludes post-training.",
+      "Post-training methods": "SFT, RLVR, RLHF Cold-start/fusion SFT, reasoning RL, and general RL with human-preference rewards.",
+      "AA Intelligence Index v4.3.2": "Total score 8.3 General N/A Scientific 2.1 Coding N/A Agents N/A"
+    },
+    "Further reading and tools": {}
+  },
+  "related_concepts": [
+    "RMSNorm",
+    "QK-Norm",
+    "GQA",
+    "MoE",
+    "RoPE"
+  ],
+  "links": {
+    "Architecture source": "https://magazine.sebastianraschka.com/p/the-big-llm-architecture-comparison#%C2%A762-qwen3-moe",
+    "Model configuration": "https://huggingface.co/Qwen/Qwen3-235B-A22B/blob/main/config.json",
+    "Technical report": "https://arxiv.org/pdf/2505.09388",
+    "From-scratch implementation": "https://github.com/rasbt/LLMs-from-scratch/tree/main/ch05/11_qwen3",
+    "Model license": "https://huggingface.co/Qwen/Qwen3-235B-A22B/blob/main/LICENSE",
+    "Estimate memory for Qwen3 235B-A22B": "https://sebastianraschka.com/llm-architecture-gallery/memory-calculator/?model=qwen3-235b-a22b"
+  }
+}

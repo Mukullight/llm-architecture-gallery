@@ -1,0 +1,42 @@
+{
+  "name": "Qwen3 (0.6B)",
+  "slug": "qwen3-0-6b",
+  "date": "2025-04-28",
+  "company": "Alibaba Cloud",
+  "decoder": "Dense",
+  "scale": "0.6B parameters",
+  "summary": "Tiny current-generation Qwen model that trades width for more depth and a low memory footprint.",
+  "image": "https://sebastianraschka.com/llm-architecture-gallery/images/architectures/qwen3-0-6b.webp",
+  "fact_sheet": "https://sebastianraschka.com/llm-architecture-gallery/models/qwen3-0-6b/",
+  "order": 13,
+  "facts": {
+    "Architecture and specifications": {
+      "Scale": "0.6B parameters",
+      "Context (tokens)": "32,768",
+      "License": "Apache License 2.0",
+      "Model release date": "2025-04-28",
+      "Decoder type": "Dense",
+      "Attention": "GQA",
+      "Layer mix": "28 GQA",
+      "KV cache / token (bf16)": "112 KiB · Moderate",
+      "Key detail": "Deeper than Llama 3.2 1B and unusually practical for local experiments and teaching."
+    },
+    "Training and benchmarks": {
+      "Pretraining data": "≈36T tokens Family pretraining budget; excludes post-training.",
+      "Post-training methods": "SFT, Distillation Instruction/reasoning counterpart uses response-supervised and on-policy teacher distillation. Base checkpoints have no post-training.",
+      "AA Intelligence Index v4.3.2": "Total score 4.8 General N/A Scientific 2.5 Coding N/A Agents N/A"
+    },
+    "Further reading and tools": {}
+  },
+  "related_concepts": [
+    "RMSNorm",
+    "GQA",
+    "RoPE"
+  ],
+  "links": {
+    "Architecture source": "https://magazine.sebastianraschka.com/p/the-big-llm-architecture-comparison#%C2%A761-qwen3-dense",
+    "Model configuration": "https://huggingface.co/Qwen/Qwen3-0.6B-Base/blob/main/config.json",
+    "Model license": "https://huggingface.co/Qwen/Qwen3-0.6B-Base/blob/main/LICENSE",
+    "Estimate memory for Qwen3 0.6B": "https://sebastianraschka.com/llm-architecture-gallery/memory-calculator/?model=qwen3-0-6b"
+  }
+}

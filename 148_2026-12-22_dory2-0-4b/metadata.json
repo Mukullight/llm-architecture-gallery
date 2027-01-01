@@ -1,0 +1,44 @@
+{
+  "name": "Dory2.0 (4B)",
+  "slug": "dory2-0-4b",
+  "date": "2026-12-22",
+  "company": "NVIDIA",
+  "decoder": "Dense hybrid",
+  "scale": "4B parameters",
+  "summary": "Dory2.0 has 52 layers, and you can run the middle 24 layers one to four times per request. With two passes, for example, a token goes through 14 + 24 + 24 + 14 = 76 layers.",
+  "image": "https://sebastianraschka.com/llm-architecture-gallery/images/architectures/dory-2-0-4b.webp",
+  "fact_sheet": "https://sebastianraschka.com/llm-architecture-gallery/models/dory2-0-4b/",
+  "order": 148,
+  "facts": {
+    "Architecture and specifications": {
+      "Scale": "4B parameters",
+      "Context (tokens)": "262,144",
+      "Vocabulary": "131,072 (~131k)",
+      "License": "OpenMDW 1.1",
+      "Model release date": "2026-12-22",
+      "Decoder type": "Dense hybrid",
+      "Attention": "Gated DeltaProduct (3 Householder updates per token) and full GQA (24 query heads, 8 KV heads)",
+      "Layer mix": "23 Gated DeltaProduct layers + 6 GQA layers + 23 ReLU² feed-forward layers",
+      "KV cache / token (bf16)": "36 KiB (two passes, separate caches) · Low",
+      "Key detail": "Each pass adds back the output of the 14 input layers. Rank-256 adapters tell the model which pass it’s on and how many passes you requested.",
+      "Implementation note": "With a separate KV cache for each pass, the six attention layers use 24, 36, 48, or 60 KiB per token in bf16 for one, two, three, or four passes. Keeping only the last pass’s keys and values reduces this to 24 KiB in all four cases."
+    },
+    "Training and benchmarks": {
+      "Pretraining data": "7T tokens + 50B context-extension tokens NVIDIA trained Dory2.0 with one pass for the first 3.5T tokens and varied the number of passes for the next 3.5T. NVIDIA then used another 50B tokens to extend the context length from 8K to 256K.",
+      "Post-training methods": "SFT, RLVR, Distillation After supervised finetuning and 200 steps of GRPO with verifiable rewards, NVIDIA used Dory2.0 as its own teacher. For example, the model running four passes taught the model running three."
+    },
+    "Further reading and tools": {}
+  },
+  "related_concepts": [
+    "RMSNorm",
+    "Looped Transformer",
+    "Hybrid Attention",
+    "GQA"
+  ],
+  "links": {
+    "Model configuration": "https://huggingface.co/nvidia/NVIDIA-Nemotron-Labs-Dory2.0-4B-BF16/blob/main/config.json",
+    "Technical report": "https://arxiv.org/abs/2610.12582",
+    "Model license": "https://openmdw.ai/license/1-1/",
+    "Estimate memory for Dory2.0 4B": "https://sebastianraschka.com/llm-architecture-gallery/memory-calculator/?model=dory2-0-4b"
+  }
+}

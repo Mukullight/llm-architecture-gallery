@@ -1,0 +1,46 @@
+{
+  "name": "Ling 3.3 Flash (560B)",
+  "slug": "ling-3-3-flash",
+  "date": "2026-12-25",
+  "company": "InclusionAI",
+  "decoder": "Sparse hybrid",
+  "scale": "560B total, 25B active (4.5% active)",
+  "summary": "Ling-3.3-flash accepts text, images, and video. The figure shows the text decoder, where every eighth layer uses compressed sparse attention (CSA).",
+  "image": "https://sebastianraschka.com/llm-architecture-gallery/images/architectures/ling-3-3-flash.webp",
+  "fact_sheet": "https://sebastianraschka.com/llm-architecture-gallery/models/ling-3-3-flash/",
+  "order": 152,
+  "facts": {
+    "Architecture and specifications": {
+      "Scale": "560B total, 25B active (4.5% active)",
+      "Context (tokens)": "1,048,576",
+      "Vocabulary": "157,184 (~157k)",
+      "License": "MIT License",
+      "Model release date": "2026-12-25",
+      "Decoder type": "Sparse hybrid",
+      "Attention": "7:1 Kimi Delta Attention and compressed sparse attention (gated MLA)",
+      "Layer mix": "63 Kimi Delta Attention (KDA) + 9 compressed sparse attention (CSA)",
+      "KV cache / token (bf16)": "10.6875 KiB (MLA latents, rotary keys, and pooled indexer keys) · Very low",
+      "Key detail": "What gets compressed here? The indexer uses one key per four tokens to select up to 512 blocks. MLA still attends to the individual tokens in the selected blocks, plus the tokens seen so far in the current block.",
+      "Implementation note": "The first 4 layers use dense feedforward networks. In each of the remaining 68 layers, the router selects 8 of 512 experts per token. One additional shared expert processes every token."
+    },
+    "Training and benchmarks": {
+      "Pretraining data": ">10T text tokens (training corpus) InclusionAI reports the size of the text corpus after preprocessing. The number of tokens seen during pretraining is undisclosed.",
+      "Post-training methods": "Not disclosed InclusionAI used Ling 3.0 models to generate examples for tasks such as coding and instruction following. The authors don’t specify which post-training methods they used for Ling 3.3 Flash."
+    },
+    "Further reading and tools": {}
+  },
+  "related_concepts": [
+    "RMSNorm",
+    "Hybrid Attention",
+    "MLA",
+    "Gated Attention",
+    "ShortConv",
+    "MoE",
+    "RoPE"
+  ],
+  "links": {
+    "Model configuration": "https://huggingface.co/inclusionAI/Ling-3.3-flash/blob/main/config.json",
+    "Model license": "https://huggingface.co/inclusionAI/Ling-3.3-flash/blob/main/README.md",
+    "Estimate memory for Ling 3.3 Flash": "https://sebastianraschka.com/llm-architecture-gallery/memory-calculator/?model=ling-3-3-flash"
+  }
+}

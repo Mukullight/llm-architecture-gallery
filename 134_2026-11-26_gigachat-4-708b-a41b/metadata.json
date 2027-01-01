@@ -1,0 +1,46 @@
+{
+  "name": "GigaChat 4 (708B-A41B)",
+  "slug": "gigachat-4-708b-a41b",
+  "date": "2026-11-26",
+  "company": "Sber",
+  "decoder": "Sparse hybrid",
+  "scale": "708B total, 41B active (5.8% active)",
+  "summary": "GigaChat 4 uses Gated DeltaNet in three of every four decoder layers. The fourth uses gated multi-head latent attention with a sparse indexer that selects up to 2,048 earlier tokens per query.",
+  "image": "https://sebastianraschka.com/llm-architecture-gallery/images/architectures/gigachat-4-708b-a41b.webp",
+  "fact_sheet": "https://sebastianraschka.com/llm-architecture-gallery/models/gigachat-4-708b-a41b/",
+  "order": 134,
+  "facts": {
+    "Architecture and specifications": {
+      "Scale": "708B total, 41B active (5.8% active)",
+      "Context (tokens)": "1,048,576",
+      "Vocabulary": "128,256",
+      "License": "MIT License",
+      "Model release date": "2026-11-26",
+      "Decoder type": "Sparse hybrid",
+      "Attention": "Gated DeltaNet and gated MLA with DeepSeek Sparse Attention",
+      "Layer mix": "48 Gated DeltaNet + 16 gated MLA/DSA, plus 1 recurrent MTP layer",
+      "KV cache / token (bf16)": "22 KiB · Very low",
+      "Key detail": "The first three feed-forward layers are dense. Each of the remaining 61 layers activates 8 of 256 routed experts and one shared expert per token."
+    },
+    "Training and benchmarks": {
+      "Pretraining data": "15.35T-token corpus, 20T-token pretraining target Sber sampled web text, code, and other sources at different rates. The same high-quality documents could appear more than once.",
+      "Post-training methods": "SFT, RL, Distillation After supervised fine-tuning, Sber trained specialist models with reinforcement learning. A single student learned from those specialists through on-policy distillation."
+    },
+    "Further reading and tools": {}
+  },
+  "related_concepts": [
+    "RMSNorm",
+    "Hybrid Attention",
+    "MLA",
+    "DSA",
+    "Gated Attention",
+    "MoE",
+    "MTP"
+  ],
+  "links": {
+    "Model configuration": "https://huggingface.co/ai-sage/GigaChat4-708B-A41B/blob/main/config.json",
+    "Technical report": "https://giga.chat/blog/en/posts/gigachat-4-tech-report",
+    "Model license": "https://huggingface.co/ai-sage/GigaChat4-708B-A41B/blob/main/LICENSE.txt",
+    "Estimate memory for GigaChat 4 708B-A41B": "https://sebastianraschka.com/llm-architecture-gallery/memory-calculator/?model=gigachat-4-708b-a41b"
+  }
+}

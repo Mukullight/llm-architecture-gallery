@@ -1,0 +1,46 @@
+{
+  "name": "GPT-OSS (20B)",
+  "slug": "gpt-oss-20b",
+  "date": "2025-08-04",
+  "company": "OpenAI",
+  "decoder": "Sparse MoE",
+  "scale": "21B total, 3.6B active (17.1% active)",
+  "summary": "OpenAI's smaller open-weight MoE model favors width and alternating local/global attention.",
+  "image": "https://sebastianraschka.com/llm-architecture-gallery/images/architectures/gpt-oss-20b.webp",
+  "fact_sheet": "https://sebastianraschka.com/llm-architecture-gallery/models/gpt-oss-20b/",
+  "order": 25,
+  "facts": {
+    "Architecture and specifications": {
+      "Scale": "21B total, 3.6B active (17.1% active)",
+      "Context (tokens)": "131,072",
+      "License": "Apache License 2.0",
+      "Model release date": "2025-08-04",
+      "Decoder type": "Sparse MoE",
+      "Attention": "GQA with alternating sliding-window and global layers",
+      "Layer mix": "12 sliding-window + 12 global",
+      "KV cache / token (bf16)": "48 KiB · Low",
+      "Key detail": "Wider and shallower than Qwen3, with attention bias and sink mechanisms."
+    },
+    "Training and benchmarks": {
+      "Pretraining data": "Trillions of tokens; exact count undisclosed Text-only pretraining; no per-model token total is published.",
+      "Post-training methods": "SFT, RL SFT followed by high-compute reasoning and tool-use RL, with deliberative alignment and instruction-hierarchy training.",
+      "AA Intelligence Index v5.0.2": "Total score N/A Knowledge Work 0.4 Coding N/A Science N/A General N/A",
+      "AA Intelligence Index v4.3.2": "Total score 9.0 General 12.8 Scientific 6.2 Coding 19.4 Agents 0.0"
+    },
+    "Further reading and tools": {}
+  },
+  "related_concepts": [
+    "RMSNorm",
+    "GQA",
+    "SWA",
+    "MoE",
+    "RoPE"
+  ],
+  "links": {
+    "Architecture source": "https://magazine.sebastianraschka.com/p/the-big-llm-architecture-comparison#%C2%A79-gpt-oss",
+    "Model configuration": "https://huggingface.co/openai/gpt-oss-20b/blob/main/config.json",
+    "Technical report": "https://cdn.openai.com/pdf/419b6906-9da6-406c-a19d-1bb078ac7637/oai_gpt-oss_model_card.pdf",
+    "Model license": "https://huggingface.co/openai/gpt-oss-20b/blob/main/LICENSE",
+    "Estimate memory for GPT-OSS 20B": "https://sebastianraschka.com/llm-architecture-gallery/memory-calculator/?model=gpt-oss-20b"
+  }
+}

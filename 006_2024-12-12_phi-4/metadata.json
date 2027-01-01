@@ -1,0 +1,42 @@
+{
+  "name": "Phi-4 (14B)",
+  "slug": "phi-4",
+  "date": "2024-12-12",
+  "company": "Microsoft",
+  "decoder": "Dense",
+  "scale": "14B parameters",
+  "summary": "Microsoft's 14B dense Phi refresh stays close to Phi-3-medium but swaps its sliding-window attention for full-context GQA and a larger tokenizer.",
+  "image": "https://sebastianraschka.com/llm-architecture-gallery/images/architectures/phi-4.webp",
+  "fact_sheet": "https://sebastianraschka.com/llm-architecture-gallery/models/phi-4/",
+  "order": 6,
+  "facts": {
+    "Architecture and specifications": {
+      "Scale": "14B parameters",
+      "Context (tokens)": "16,384",
+      "License": "MIT License",
+      "Model release date": "2024-12-12",
+      "Decoder type": "Dense",
+      "Attention": "GQA with RoPE",
+      "Layer mix": "40 GQA",
+      "KV cache / token (bf16)": "200 KiB · High",
+      "Key detail": "Classic pre-norm RMSNorm stack with GQA, 40 heads, 10 KV heads, and a 100,352-token vocabulary."
+    },
+    "Training and benchmarks": {
+      "Pretraining data": "9.8T tokens The model card reports 9.8T training tokens.",
+      "Post-training methods": "SFT, DPO Supervised fine-tuning followed by pivotal-token and judge-guided DPO stages.",
+      "AA Intelligence Index v4.3.2": "Total score 5.9 General N/A Scientific 1.9 Coding N/A Agents N/A"
+    },
+    "Further reading and tools": {}
+  },
+  "related_concepts": [
+    "RMSNorm",
+    "GQA",
+    "RoPE"
+  ],
+  "links": {
+    "Model configuration": "https://huggingface.co/microsoft/phi-4/blob/main/config.json",
+    "Technical report": "https://arxiv.org/pdf/2412.08905",
+    "Model license": "https://huggingface.co/microsoft/phi-4/blob/main/LICENSE",
+    "Estimate memory for Phi-4": "https://sebastianraschka.com/llm-architecture-gallery/memory-calculator/?model=phi-4"
+  }
+}

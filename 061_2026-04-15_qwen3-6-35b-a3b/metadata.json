@@ -1,0 +1,47 @@
+{
+  "name": "Qwen3.6 (35B-A3B)",
+  "slug": "qwen3-6-35b-a3b",
+  "date": "2026-04-15",
+  "company": "Alibaba Cloud",
+  "decoder": "Sparse hybrid",
+  "scale": "35B total, 3B active (8.6% active)",
+  "summary": "Compact Qwen3.6 open-weight MoE that keeps the Qwen3.5 hybrid Gated DeltaNet/Gated Attention recipe while activating only about 3B parameters.",
+  "image": "https://sebastianraschka.com/llm-architecture-gallery/images/architectures/qwen3-6-35b-a3b.webp",
+  "fact_sheet": "https://sebastianraschka.com/llm-architecture-gallery/models/qwen3-6-35b-a3b/",
+  "order": 61,
+  "facts": {
+    "Architecture and specifications": {
+      "Scale": "35B total, 3B active (8.6% active)",
+      "Context (tokens)": "262,144 native (1,010,000 with YaRN)",
+      "License": "Apache License 2.0",
+      "Model release date": "2026-04-15",
+      "Decoder type": "Sparse hybrid",
+      "Attention": "3:1 Gated DeltaNet and gated attention with GQA",
+      "Layer mix": "10 gated attention + 30 DeltaNet",
+      "KV cache / token (bf16)": "20 KiB · Very low",
+      "Key detail": "Uses 256 experts with 8 routed plus 1 shared expert active inside a 40-layer hybrid stack. A separate MTP layer can draft tokens for the decoder to verify."
+    },
+    "Training and benchmarks": {
+      "Pretraining data": "Not disclosed The model card does not report the pretraining token count.",
+      "Post-training methods": "Not disclosed The card identifies a post-trained checkpoint without naming the methods.",
+      "AA Intelligence Index v5.0.2": "Total score N/A Knowledge Work 8.9 Coding N/A Science N/A General N/A",
+      "AA Intelligence Index v4.3.2": "Total score 18.2 General 28.7 Scientific 11.3 Coding 18.3 Agents 12.7"
+    },
+    "Further reading and tools": {}
+  },
+  "related_concepts": [
+    "RMSNorm",
+    "MoE",
+    "GQA",
+    "Gated Attention",
+    "Hybrid Attention",
+    "RoPE",
+    "MTP"
+  ],
+  "links": {
+    "Model configuration": "https://huggingface.co/Qwen/Qwen3.6-35B-A3B/blob/main/config.json",
+    "Technical report": "https://qwen.ai/blog?id=qwen3.6-35b-a3b",
+    "Model license": "https://huggingface.co/Qwen/Qwen3.6-35B-A3B/blob/main/LICENSE",
+    "Estimate memory for Qwen3.6 35B-A3B": "https://sebastianraschka.com/llm-architecture-gallery/memory-calculator/?model=qwen3-6-35b-a3b"
+  }
+}

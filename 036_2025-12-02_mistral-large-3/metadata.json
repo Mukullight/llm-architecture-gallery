@@ -1,0 +1,44 @@
+{
+  "name": "Mistral Large 3 (673B)",
+  "slug": "mistral-large-3",
+  "date": "2025-12-02",
+  "company": "Mistral AI",
+  "decoder": "Sparse MoE",
+  "scale": "673B total, 41B active (6.1% active)",
+  "summary": "Mistral's new flagship effectively adopts the DeepSeek architecture and retunes the expert sizes.",
+  "image": "https://sebastianraschka.com/llm-architecture-gallery/images/architectures/mistral-3-large-673-billion.webp",
+  "fact_sheet": "https://sebastianraschka.com/llm-architecture-gallery/models/mistral-large-3/",
+  "order": 36,
+  "facts": {
+    "Architecture and specifications": {
+      "Scale": "673B total, 41B active (6.1% active)",
+      "Context (tokens)": "262,144",
+      "License": "Apache License 2.0",
+      "Model release date": "2025-12-02",
+      "Decoder type": "Sparse MoE",
+      "Attention": "MLA",
+      "Layer mix": "61 MLA",
+      "KV cache / token (bf16)": "68.625 KiB · Low",
+      "Key detail": "Near-clone of DeepSeek V3 with larger experts, fewer routed experts, and multimodal support."
+    },
+    "Training and benchmarks": {
+      "Pretraining data": "Not disclosed The model card describes training from scratch but does not report a training-token total.",
+      "Post-training methods": "Instruction tuning The released model is instruction-tuned; the card does not specify its supervised, preference, or RL training stages.",
+      "AA Intelligence Index v5.0.2": "Total score N/A Knowledge Work 0.5 Coding N/A Science N/A General N/A",
+      "AA Intelligence Index v4.3.2": "Total score 9.3 General 17.1 Scientific 2.1 Coding 18.3 Agents 0.2"
+    },
+    "Further reading and tools": {}
+  },
+  "related_concepts": [
+    "RMSNorm",
+    "MLA",
+    "MoE",
+    "RoPE"
+  ],
+  "links": {
+    "Architecture source": "https://magazine.sebastianraschka.com/p/the-big-llm-architecture-comparison#%C2%A717-mistral-3",
+    "Model configuration": "https://huggingface.co/mistralai/Mistral-Large-3-675B-Instruct-2512/blob/main/params.json",
+    "Model license": "https://huggingface.co/mistralai/Mistral-Large-3-675B-Instruct-2512/blob/main/README.md",
+    "Estimate memory for Mistral Large 3": "https://sebastianraschka.com/llm-architecture-gallery/memory-calculator/?model=mistral-large-3"
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "name": "Kimi K3 (2.8T)",
+  "slug": "kimi-k3",
+  "date": "2026-07-27",
+  "company": "Moonshot AI",
+  "decoder": "Sparse hybrid",
+  "scale": "2.8T total, 104B active (3.7% active)",
+  "summary": "2.8T sparse hybrid that combines a 3:1 KDA and Gated MLA stack with Block Attention Residuals and Stable LatentMoE. It is also native multimodal, but the figure focuses on the text portion.",
+  "image": "https://sebastianraschka.com/llm-architecture-gallery/images/architectures/kimi-k3.webp",
+  "fact_sheet": "https://sebastianraschka.com/llm-architecture-gallery/models/kimi-k3/",
+  "order": 95,
+  "facts": {
+    "Architecture and specifications": {
+      "Scale": "2.8T total, 104B active (3.7% active)",
+      "Context (tokens)": "1,048,576",
+      "License": "Kimi K3 License",
+      "Model release date": "2026-07-27",
+      "Decoder type": "Sparse hybrid",
+      "Attention": "3:1 Kimi Delta Attention and Gated MLA with NoPE",
+      "Layer mix": "69 KDA + 24 Gated MLA",
+      "KV cache / token (bf16)": "27 KiB · Low",
+      "Key detail": "Uses eight Block Attention Residual groups and Stable LatentMoE with 16 of 896 routed experts active per token."
+    },
+    "Training and benchmarks": {
+      "Pretraining data": "Not disclosed The report describes native multimodal pretraining and context extension without publishing the total training tokens. Moonshot pretrained one MTP layer and later fine-tuned it into an EAGLE-3 drafter.",
+      "Post-training methods": "SFT, RL, Distillation SFT is followed by domain- and effort-specialized RL, then multi-teacher on-policy distillation into one model.",
+      "AA Intelligence Index v5.0.2": "Total score N/A Knowledge Work 45.9 Coding N/A Science 21.1 General N/A",
+      "AA Intelligence Index v4.3.2": "Total score 43.6 General 45.8 Scientific 35.2 Coding 36.1 Agents 51.9"
+    },
+    "Further reading and tools": {}
+  },
+  "related_concepts": [
+    "RMSNorm",
+    "NoPE",
+    "MLA",
+    "Gated Attention",
+    "Hybrid Attention",
+    "ShortConv",
+    "Attention Residuals",
+    "LatentMoE",
+    "MoE"
+  ],
+  "links": {
+    "Architecture source": "https://www.kimi.com/blog/kimi-k3",
+    "Model configuration": "https://huggingface.co/moonshotai/Kimi-K3/blob/main/config.json",
+    "Technical report": "https://github.com/MoonshotAI/Kimi-K3/blob/main/k3_tech_report.pdf",
+    "Model license": "https://huggingface.co/moonshotai/Kimi-K3/blob/main/LICENSE",
+    "Estimate memory for Kimi K3": "https://sebastianraschka.com/llm-architecture-gallery/memory-calculator/?model=kimi-k3"
+  }
+}

@@ -1,0 +1,47 @@
+{
+  "name": "Xiaomi MiMo-V2.5 (310B)",
+  "slug": "xiaomi-mimo-v2-5-310b",
+  "date": "2026-04-22",
+  "company": "Xiaomi",
+  "decoder": "Sparse omnimodal MoE",
+  "scale": "310B total, 15B active (4.8% active)",
+  "summary": "Omnimodal sparse MoE model that extends the MiMo-V2-Flash backbone with vision and audio encoders.",
+  "image": "https://sebastianraschka.com/llm-architecture-gallery/images/architectures/xiaomi-mimo-v2-5-310b.webp",
+  "fact_sheet": "https://sebastianraschka.com/llm-architecture-gallery/models/xiaomi-mimo-v2-5-310b/",
+  "order": 64,
+  "facts": {
+    "Architecture and specifications": {
+      "Scale": "310B total, 15B active (4.8% active)",
+      "Context (tokens)": "1,048,576",
+      "License": "MIT License",
+      "Model release date": "2026-04-22",
+      "Decoder type": "Sparse omnimodal MoE",
+      "Attention": "GQA with 8 sliding-window and 4 global KV heads. Keys have 192 dimensions and values have 128.",
+      "Layer mix": "39 sliding-window + 9 global",
+      "KV cache / token (bf16)": "217.5 KiB · High",
+      "Key detail": "Adds native image, video, and audio encoders to the MiMo-V2-Flash-style sparse MoE backbone with MTP support.",
+      "Implementation note": "Both sliding-window and global attention multiply the projected values by 0.707 before caching them."
+    },
+    "Training and benchmarks": {
+      "Pretraining data": "~48T tokens Reported total for text and multimodal pretraining.",
+      "Post-training methods": "SFT, RL, Distillation SFT, agentic RL, and multi-teacher on-policy distillation (MOPD).",
+      "AA Intelligence Index v5.0.2": "Total score N/A Knowledge Work 12.3 Coding N/A Science N/A General N/A",
+      "AA Intelligence Index v4.3.2": "Total score 21.8 General 30.4 Scientific 15.5 Coding 21.9 Agents 17.7"
+    },
+    "Further reading and tools": {}
+  },
+  "related_concepts": [
+    "RMSNorm",
+    "GQA",
+    "SWA",
+    "MoE",
+    "MTP",
+    "RoPE"
+  ],
+  "links": {
+    "Model configuration": "https://huggingface.co/XiaomiMiMo/MiMo-V2.5/blob/main/config.json",
+    "Technical report": "https://mimo.xiaomi.com/mimo-v2-5",
+    "Model license": "https://huggingface.co/XiaomiMiMo/MiMo-V2.5/blob/main/README.md",
+    "Estimate memory for Xiaomi MiMo-V2.5 310B": "https://sebastianraschka.com/llm-architecture-gallery/memory-calculator/?model=xiaomi-mimo-v2-5-310b"
+  }
+}

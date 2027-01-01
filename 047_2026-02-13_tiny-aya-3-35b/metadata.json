@@ -1,0 +1,46 @@
+{
+  "name": "Tiny Aya (3.35B)",
+  "slug": "tiny-aya-3-35b",
+  "date": "2026-02-13",
+  "company": "Cohere",
+  "decoder": "Dense",
+  "scale": "3.35B parameters",
+  "summary": "Compact multilingual model from Cohere with a rare parallel transformer block.",
+  "image": "https://sebastianraschka.com/llm-architecture-gallery/images/architectures/tiny-aya-3-35b.webp",
+  "fact_sheet": "https://sebastianraschka.com/llm-architecture-gallery/models/tiny-aya-3-35b/",
+  "order": 47,
+  "facts": {
+    "Architecture and specifications": {
+      "Scale": "3.35B parameters",
+      "Context (tokens)": "8,192",
+      "License": "Creative Commons Attribution-NonCommercial 4.0",
+      "Model release date": "2026-02-13",
+      "Decoder type": "Dense",
+      "Attention": "GQA with 3:1 sliding-window attention",
+      "Layer mix": "27 sliding-window + 9 global",
+      "KV cache / token (bf16)": "72 KiB · Low",
+      "Key detail": "Runs attention and the MLP in parallel while mixing RoPE with NoPE."
+    },
+    "Training and benchmarks": {
+      "Pretraining data": "6T tokens Pretraining budget for Tiny Aya Base.",
+      "Post-training methods": "SFT, Preference tuning, Model merging Global and regional variants add SFT; Global adds minimal preference tuning, and regional releases merge checkpoints. Tiny Aya Base precedes these stages.",
+      "AA Intelligence Index v4.3.2": "Total score 4.8 General N/A Scientific 2.6 Coding N/A Agents N/A"
+    },
+    "Further reading and tools": {}
+  },
+  "related_concepts": [
+    "RMSNorm",
+    "NoPE",
+    "GQA",
+    "SWA",
+    "RoPE"
+  ],
+  "links": {
+    "Architecture source": "https://magazine.sebastianraschka.com/p/a-dream-of-spring-for-open-weight#%C2%A710-tiny-aya-a-335b-model-with-strong-multilingual-support",
+    "Model configuration": "https://huggingface.co/CohereLabs/tiny-aya-base/blob/main/config.json",
+    "Technical report": "https://arxiv.org/pdf/2603.11510",
+    "From-scratch implementation": "https://github.com/rasbt/LLMs-from-scratch/tree/main/ch05/15_tiny-aya",
+    "Model license": "https://huggingface.co/CohereLabs/tiny-aya-base/blob/main/README.md",
+    "Estimate memory for Tiny Aya 3.35B": "https://sebastianraschka.com/llm-architecture-gallery/memory-calculator/?model=tiny-aya-3-35b"
+  }
+}

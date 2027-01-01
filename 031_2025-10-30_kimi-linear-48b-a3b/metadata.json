@@ -1,0 +1,45 @@
+{
+  "name": "Kimi Linear (48B-A3B)",
+  "slug": "kimi-linear-48b-a3b",
+  "date": "2025-10-30",
+  "company": "Moonshot AI",
+  "decoder": "Sparse hybrid",
+  "scale": "48B total, 3B active (6.3% active)",
+  "summary": "Linear-attention hybrid that keeps a transformer backbone but replaces most full-attention layers.",
+  "image": "https://sebastianraschka.com/llm-architecture-gallery/images/architectures/kimi-linear-48b-a3b.webp",
+  "fact_sheet": "https://sebastianraschka.com/llm-architecture-gallery/models/kimi-linear-48b-a3b/",
+  "order": 31,
+  "facts": {
+    "Architecture and specifications": {
+      "Scale": "48B total, 3B active (6.3% active)",
+      "Context (tokens)": "1,048,576",
+      "License": "MIT License",
+      "Model release date": "2025-10-30",
+      "Decoder type": "Sparse hybrid",
+      "Attention": "3:1 Kimi Delta Attention and MLA",
+      "Layer mix": "7 MLA + 20 Kimi Delta Attention",
+      "KV cache / token (bf16)": "7.875 KiB · Very low",
+      "Key detail": "The 20 KDA layers use channel-wise gating and kernel-4 ShortConv on Q, K, and V. The 7 MLA layers normalize the compressed KV latent and use NoPE. The decoder adds a residual after each sequence mixer and each MoE."
+    },
+    "Training and benchmarks": {
+      "Pretraining data": "5.7T tokens Budget for the final released checkpoint; the report's 1.4T-token runs are architecture comparisons.",
+      "Post-training methods": "SFT, RL The Instruct variant uses multi-stage SFT followed by RL on math, code, and STEM tasks, with concurrent supervised training to preserve general capabilities.",
+      "AA Intelligence Index v4.3.2": "Total score 7.3"
+    },
+    "Further reading and tools": {}
+  },
+  "related_concepts": [
+    "RMSNorm",
+    "NoPE",
+    "MLA",
+    "Hybrid Attention",
+    "ShortConv"
+  ],
+  "links": {
+    "Architecture source": "https://magazine.sebastianraschka.com/p/the-big-llm-architecture-comparison#%C2%A7144-kimi-linear-vs-qwen3-next",
+    "Model configuration": "https://huggingface.co/moonshotai/Kimi-Linear-48B-A3B-Base/blob/main/config.json",
+    "Technical report": "https://arxiv.org/pdf/2510.26692",
+    "Model license": "https://github.com/MoonshotAI/Kimi-Linear",
+    "Estimate memory for Kimi Linear 48B-A3B": "https://sebastianraschka.com/llm-architecture-gallery/memory-calculator/?model=kimi-linear-48b-a3b"
+  }
+}

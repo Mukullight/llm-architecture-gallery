@@ -1,0 +1,47 @@
+{
+  "name": "Nous Research Arete (27B)",
+  "slug": "nous-research-arete-27b",
+  "date": "2026-11-06",
+  "company": "Nous Research",
+  "decoder": "Dense hybrid",
+  "scale": "27B parameters",
+  "summary": "Nous Research's supervised fine-tune of Qwen3.8-27B. The vision encoder was retained and frozen during text-only fine-tuning; the figure shows the language backbone.",
+  "image": "https://sebastianraschka.com/llm-architecture-gallery/images/architectures/nous-research-arete-27b.webp",
+  "fact_sheet": "https://sebastianraschka.com/llm-architecture-gallery/models/nous-research-arete-27b/",
+  "order": 126,
+  "facts": {
+    "Architecture and specifications": {
+      "Scale": "27B parameters",
+      "Context (tokens)": "262,144",
+      "Vocabulary": "248,320 (~248k)",
+      "License": "Apache License 2.0",
+      "Model release date": "2026-11-06",
+      "Decoder type": "Dense hybrid",
+      "Attention": "3:1 Gated DeltaNet and gated attention with GQA",
+      "Layer mix": "16 gated attention + 48 DeltaNet",
+      "KV cache / token (bf16)": "64 KiB · Low",
+      "Key detail": "Retains Qwen3.8-27B's 64-layer hybrid decoder with partial RoPE. The released checkpoint has no MTP head."
+    },
+    "Training and benchmarks": {
+      "Pretraining data": "Not disclosed Derived from Qwen3.8-27B. The Arete card does not disclose the inherited pretraining-token total.",
+      "Post-training methods": "SFT Supervised fine-tuning with Inkling-generated supervision. The card explicitly excludes RL and preference optimization."
+    },
+    "Further reading and tools": {}
+  },
+  "related_concepts": [
+    "RMSNorm",
+    "Hybrid Attention",
+    "GQA",
+    "Gated Attention",
+    "QK-Norm",
+    "RoPE",
+    "SiLU"
+  ],
+  "links": {
+    "Architecture source": "https://nousresearch.com/arete",
+    "Model configuration": "https://huggingface.co/NousResearch/Arete-27B/blob/main/config.json",
+    "Technical report": "https://nousresearch.com/arete",
+    "Model license": "https://huggingface.co/NousResearch/Arete-27B/blob/main/LICENSE",
+    "Estimate memory for Nous Research Arete 27B": "https://sebastianraschka.com/llm-architecture-gallery/memory-calculator/?model=nous-research-arete-27b"
+  }
+}

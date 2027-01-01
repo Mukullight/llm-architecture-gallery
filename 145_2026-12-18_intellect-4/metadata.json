@@ -1,0 +1,47 @@
+{
+  "name": "INTELLECT-4 (284B)",
+  "slug": "intellect-4",
+  "date": "2026-12-18",
+  "company": "Prime Intellect",
+  "decoder": "Sparse MoE",
+  "scale": "284B total, 13B active (4.6% active)",
+  "summary": "Prime Intellect post-trained DeepSeek-V4-Flash-Base as a recursive language model (RLM). In Prime Agent, it can write Python to call tools and delegate subtasks to other agents.",
+  "image": "https://sebastianraschka.com/llm-architecture-gallery/images/architectures/intellect-4.webp",
+  "fact_sheet": "https://sebastianraschka.com/llm-architecture-gallery/models/intellect-4/",
+  "order": 145,
+  "facts": {
+    "Architecture and specifications": {
+      "Scale": "284B total, 13B active (4.6% active)",
+      "Context (tokens)": "1,048,576",
+      "Vocabulary": "129,280",
+      "License": "MIT License",
+      "Model release date": "2026-12-18",
+      "Decoder type": "Sparse MoE",
+      "Attention": "MLA-style CSA/HCA with mHC",
+      "Layer mix": "2 SWA-only + 21 CSA + 20 HCA",
+      "KV cache / token (bf16)": "6.71875 KiB (growing global cache only) · Very low",
+      "Key detail": "Each subagent has its own context and can start subagents of its own. The recursion happens between model calls. Each forward pass still goes through the 43 decoder layers once.",
+      "Implementation note": "The config lists one multi-token prediction (MTP) layer, but the released checkpoint contains no MTP weights."
+    },
+    "Training and benchmarks": {
+      "Pretraining data": "32T tokens DeepSeek pretrained the underlying DeepSeek-V4-Flash-Base model on these tokens.",
+      "Post-training methods": "SFT, RL Prime Intellect used 136B tokens for supervised finetuning, followed by asynchronous reinforcement learning on about 21,400 tasks with verifiable outcomes."
+    },
+    "Further reading and tools": {}
+  },
+  "related_concepts": [
+    "RMSNorm",
+    "CSA/HCA",
+    "mHC",
+    "MLA",
+    "DSA",
+    "MoE",
+    "RoPE"
+  ],
+  "links": {
+    "Model configuration": "https://huggingface.co/PrimeIntellect/INTELLECT-4/blob/main/config.json",
+    "Technical report": "https://arxiv.org/abs/2612.35428",
+    "Model license": "https://huggingface.co/PrimeIntellect/INTELLECT-4/blob/main/LICENSE",
+    "Estimate memory for INTELLECT-4": "https://sebastianraschka.com/llm-architecture-gallery/memory-calculator/?model=intellect-4"
+  }
+}

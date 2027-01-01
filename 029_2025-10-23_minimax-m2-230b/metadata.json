@@ -1,0 +1,46 @@
+{
+  "name": "MiniMax M2 (230B)",
+  "slug": "minimax-m2-230b",
+  "date": "2025-10-23",
+  "company": "MiniMax",
+  "decoder": "Sparse MoE",
+  "scale": "230B total, 10B active (4.3% active)",
+  "summary": "MiniMax's flagship returns to full attention and looks like a leaner, sparser cousin of Qwen3.",
+  "image": "https://sebastianraschka.com/llm-architecture-gallery/images/architectures/minimax-m2-230b.webp",
+  "fact_sheet": "https://sebastianraschka.com/llm-architecture-gallery/models/minimax-m2-230b/",
+  "order": 29,
+  "facts": {
+    "Architecture and specifications": {
+      "Scale": "230B total, 10B active (4.3% active)",
+      "Context (tokens)": "196,608",
+      "Vocabulary": "200,064",
+      "License": "Modified MIT License",
+      "Model release date": "2025-10-23",
+      "Decoder type": "Sparse MoE",
+      "Attention": "GQA with QK-Norm and partial RoPE",
+      "Layer mix": "62 GQA",
+      "KV cache / token (bf16)": "248 KiB · High",
+      "Key detail": "Applies RMSNorm across all 6,144 query and 1,024 key dimensions before splitting them into heads. Each token activates 8 of 256 routed experts. MiniMax trained three MTP modules during continued pretraining and omitted their weights from the public checkpoint."
+    },
+    "Training and benchmarks": {
+      "Pretraining data": "29.2T tokens (M2-series base) The series report gives 19.9T tokens in the constant phase and 9.3T in decay and context extension. It does not separate pretraining budgets by M2-series checkpoint.",
+      "Post-training methods": "SFT, RLVR The M2-series recipe uses SFT and mixed-domain RL with executable task rewards, plus process and completion-time rewards. The recipe evolves across M2, M2.5, and M2.7.",
+      "AA Intelligence Index v4.3.2": "Total score 18.6 General N/A Scientific 7.3 Coding N/A Agents N/A"
+    },
+    "Further reading and tools": {}
+  },
+  "related_concepts": [
+    "RMSNorm",
+    "QK-Norm",
+    "GQA",
+    "MoE",
+    "RoPE"
+  ],
+  "links": {
+    "Architecture source": "https://magazine.sebastianraschka.com/p/the-big-llm-architecture-comparison#%C2%A7131-per-layer-qk-norm",
+    "Model configuration": "https://huggingface.co/MiniMaxAI/MiniMax-M2/blob/main/config.json",
+    "Technical report": "https://arxiv.org/abs/2605.26494",
+    "Model license": "https://huggingface.co/MiniMaxAI/MiniMax-M2/blob/main/README.md",
+    "Estimate memory for MiniMax M2 230B": "https://sebastianraschka.com/llm-architecture-gallery/memory-calculator/?model=minimax-m2-230b"
+  }
+}

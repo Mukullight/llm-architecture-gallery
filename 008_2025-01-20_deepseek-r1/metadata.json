@@ -1,0 +1,46 @@
+{
+  "name": "DeepSeek R1 (671B)",
+  "slug": "deepseek-r1",
+  "date": "2025-01-20",
+  "company": "DeepSeek",
+  "decoder": "Sparse MoE",
+  "scale": "671B total, 37B active (5.5% active)",
+  "summary": "Reasoning-tuned DeepSeek model built on the V3 architecture rather than a new base design.",
+  "image": "https://sebastianraschka.com/llm-architecture-gallery/images/architectures/deepseek-r1-671b.webp",
+  "fact_sheet": "https://sebastianraschka.com/llm-architecture-gallery/models/deepseek-r1/",
+  "order": 8,
+  "facts": {
+    "Architecture and specifications": {
+      "Scale": "671B total, 37B active (5.5% active)",
+      "Context (tokens)": "128,000",
+      "License": "MIT License",
+      "Model release date": "2025-01-20",
+      "Decoder type": "Sparse MoE",
+      "Attention": "MLA",
+      "Layer mix": "61 MLA",
+      "KV cache / token (bf16)": "68.625 KiB · Low",
+      "Key detail": "Architecture matches DeepSeek V3, including the MTP-1 path; the main change is the reasoning-oriented training recipe."
+    },
+    "Training and benchmarks": {
+      "Pretraining data": "14.8T tokens (inherited base) R1 starts from DeepSeek V3 Base; this is the base pretraining count, excluding R1 post-training.",
+      "Post-training methods": "SFT, RLVR, RLHF Cold-start SFT, reasoning GRPO, rejection-sampling SFT, then RL with verifiable rewards and human-preference reward models.",
+      "AA Intelligence Index v5.0.2": "Total score N/A Knowledge Work 0.5 Coding N/A Science N/A General N/A",
+      "AA Intelligence Index v4.3.2": "Total score 11.4 General 22.2 Scientific 4.5 Coding 19.2 Agents 0.0"
+    },
+    "Further reading and tools": {}
+  },
+  "related_concepts": [
+    "RMSNorm",
+    "MLA",
+    "MoE",
+    "MTP",
+    "RoPE"
+  ],
+  "links": {
+    "Architecture source": "https://magazine.sebastianraschka.com/p/the-big-llm-architecture-comparison#%C2%A78-kimi-k2-and-kimi-k2-thinking",
+    "Model configuration": "https://huggingface.co/deepseek-ai/DeepSeek-R1/blob/main/config.json",
+    "Technical report": "https://arxiv.org/pdf/2501.12948",
+    "Model license": "https://huggingface.co/deepseek-ai/DeepSeek-R1/blob/main/LICENSE",
+    "Estimate memory for DeepSeek R1": "https://sebastianraschka.com/llm-architecture-gallery/memory-calculator/?model=deepseek-r1"
+  }
+}

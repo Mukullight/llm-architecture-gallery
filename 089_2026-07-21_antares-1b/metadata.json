@@ -1,0 +1,43 @@
+{
+  "name": "Antares (1B)",
+  "slug": "antares-1b",
+  "date": "2026-07-21",
+  "company": "Cisco",
+  "decoder": "Dense",
+  "scale": "1B parameters",
+  "summary": "Cisco Foundation AI's compact terminal agent uses a dense Granite 4.0 backbone and is post-trained with SFT and GRPO for vulnerability localization.",
+  "image": "https://sebastianraschka.com/llm-architecture-gallery/images/architectures/antares-1b.webp",
+  "fact_sheet": "https://sebastianraschka.com/llm-architecture-gallery/models/antares-1b/",
+  "order": 89,
+  "facts": {
+    "Architecture and specifications": {
+      "Scale": "1B parameters",
+      "Context (tokens)": "131,072",
+      "Vocabulary": "100,352",
+      "License": "Apache License 2.0",
+      "Model release date": "2026-07-21",
+      "Decoder type": "Dense",
+      "Attention": "GQA with RoPE",
+      "Layer mix": "40 GQA",
+      "KV cache / token (bf16)": "80 KiB · Moderate",
+      "Key detail": "Retains Granite 4.0's MuP scaling multipliers and tied input/output embeddings, then adds SFT and GRPO for terminal-based vulnerability localization."
+    },
+    "Training and benchmarks": {
+      "Pretraining data": "Not disclosed Initialized from Granite 4.0 1B; the Antares report does not give an inherited pretraining-token total.",
+      "Post-training methods": "SFT, RLVR, Distillation Teacher-generated SFT trajectories, followed by GRPO with vulnerability-localization rewards against ground truth."
+    },
+    "Further reading and tools": {}
+  },
+  "related_concepts": [
+    "RMSNorm",
+    "GQA",
+    "RoPE",
+    "SiLU"
+  ],
+  "links": {
+    "Model configuration": "https://huggingface.co/fdtn-ai/antares-1b/blob/main/config.json",
+    "Technical report": "https://cisco-foundation-ai.github.io/antares/technical-report.pdf",
+    "Model license": "https://huggingface.co/fdtn-ai/antares-1b/blob/main/README.md",
+    "Estimate memory for Antares 1B": "https://sebastianraschka.com/llm-architecture-gallery/memory-calculator/?model=antares-1b"
+  }
+}

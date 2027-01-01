@@ -1,0 +1,46 @@
+{
+  "name": "InfiX-V1 (209B-A14B)",
+  "slug": "infix-v1-209b-a14b",
+  "date": "2026-12-01",
+  "company": "InfiX",
+  "decoder": "Sparse MoE",
+  "scale": "209B total, 14B active (6.7% active)",
+  "summary": "InfiX-V1 has 42 decoder blocks. The first uses a dense feed-forward network. In each of the remaining 41, a token passes through one shared expert and 13 of 288 routed experts.",
+  "image": "https://sebastianraschka.com/llm-architecture-gallery/images/architectures/infix-v1.webp",
+  "fact_sheet": "https://sebastianraschka.com/llm-architecture-gallery/models/infix-v1-209b-a14b/",
+  "order": 138,
+  "facts": {
+    "Architecture and specifications": {
+      "Scale": "209B total, 14B active (6.7% active)",
+      "Context (tokens)": "262,144 in the released config (up to 1M reported)",
+      "Vocabulary": "129,280",
+      "License": "MIT",
+      "Model release date": "2026-12-01",
+      "Decoder type": "Sparse MoE",
+      "Attention": "Grouped-query attention with Q/K RMSNorm, partial RoPE, and a learned attention sink per query head",
+      "Layer mix": "30 sliding-window GQA + 12 full GQA",
+      "KV cache / token (bf16)": "174 KiB · High",
+      "Key detail": "The sliding-window layers use eight KV heads with 192-dimensional keys. The full-attention layers use four KV heads with 128-dimensional keys. Both use 128-dimensional values."
+    },
+    "Training and benchmarks": {
+      "Pretraining data": "13.36T tokens The team expanded the model four times during pretraining on 8K-token sequences, then extended the context length in three stages.",
+      "Post-training methods": "None (base model) The released checkpoint is the pretrained base model. The report also evaluates a separately post-trained model called InfiX-V1-preview."
+    },
+    "Further reading and tools": {}
+  },
+  "related_concepts": [
+    "RMSNorm",
+    "GQA",
+    "SWA",
+    "QK-Norm",
+    "RoPE",
+    "MoE",
+    "SiLU"
+  ],
+  "links": {
+    "Model configuration": "https://huggingface.co/InfiX-ai/InfiX-V1-base/blob/main/config.json",
+    "Technical report": "https://arxiv.org/abs/2611.41324",
+    "Model license": "https://huggingface.co/InfiX-ai/InfiX-V1-base/blob/main/LICENSE",
+    "Estimate memory for InfiX-V1 209B-A14B": "https://sebastianraschka.com/llm-architecture-gallery/memory-calculator/?model=infix-v1-209b-a14b"
+  }
+}

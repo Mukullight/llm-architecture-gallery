@@ -1,0 +1,54 @@
+{
+  "name": "Qwen4 (35B-A3B)",
+  "slug": "qwen4-35b-a3b",
+  "date": "2026-12-03",
+  "company": "Alibaba Cloud",
+  "decoder": "Sparse hybrid",
+  "scale": "35B core, 3B active (8.6% active), plus 20B n-gram embeddings and 2B MTP",
+  "summary": "Qwen4 is a vision-language MoE. Its text decoder repeats three Gated DeltaNet layers followed by one Qwen Sparse Attention layer ten times. Each layer uses 8 of 256 routed experts and one shared expert per token.",
+  "image": "https://sebastianraschka.com/llm-architecture-gallery/images/architectures/qwen4-35b-a3b.webp",
+  "fact_sheet": "https://sebastianraschka.com/llm-architecture-gallery/models/qwen4-35b-a3b/",
+  "order": 141,
+  "facts": {
+    "Architecture and specifications": {
+      "Scale": "35B core, 3B active (8.6% active), plus 20B n-gram embeddings and 2B MTP",
+      "Context (tokens)": "1,048,576 native",
+      "Vocabulary": "248,320 (padded)",
+      "License": "Apache License 2.0",
+      "Model release date": "2026-12-03",
+      "Decoder type": "Sparse hybrid",
+      "Attention": "3:1 Gated DeltaNet and Qwen Sparse Attention (QSA). QSA uses 16 query heads and 2 KV heads.",
+      "Layer mix": "30 Gated DeltaNet + 10 QSA",
+      "KV cache / token (bf16)": "20.625 KiB (main keys and values plus pooled indexer keys) · Very low",
+      "Key detail": "Each gated residual read applies RMSNorm to the four residual branches before mixing them. At layer 2, bigram and trigram embeddings add information about nearby tokens."
+    },
+    "Training and benchmarks": {
+      "Pretraining data": "Not disclosed Qwen confirms pretraining. The token count for this checkpoint is undisclosed.",
+      "Post-training methods": "Not disclosed Qwen identifies the released weights as post-trained. The model card does not specify the methods.",
+      "AA Intelligence Index v5.1": "Total score 23.9 Knowledge Work 45.7 Coding 18.1 Science 4.0 General 27.9",
+      "AA Intelligence Index v5.0.2": "Total score 24.7 Knowledge Work 44.3 Coding 18.1 Science 8.5 General 27.9"
+    },
+    "Further reading and tools": {}
+  },
+  "related_concepts": [
+    "RMSNorm",
+    "Hybrid Attention",
+    "Qwen Sparse Attention",
+    "Gated Residuals",
+    "GQA",
+    "Gated Attention",
+    "PLE",
+    "MoE",
+    "QK-Norm",
+    "RoPE",
+    "SiLU",
+    "MTP"
+  ],
+  "links": {
+    "Architecture source": "https://huggingface.co/Qwen/Qwen4-35B-A3B#model-overview",
+    "Model configuration": "https://huggingface.co/Qwen/Qwen4-35B-A3B/blob/main/config.json",
+    "Model license": "https://huggingface.co/Qwen/Qwen4-35B-A3B/blob/main/LICENSE",
+    "Estimate memory for Qwen4 35B-A3B": "https://sebastianraschka.com/llm-architecture-gallery/memory-calculator/?model=qwen4-35b-a3b",
+    "Measured RAM and Speed": "https://sebastianraschka.com/blog/2026/three-great-local-llms-nemotron-cascade-qwen4-muse-glimmer.html#measured-ram-and-speed"
+  }
+}

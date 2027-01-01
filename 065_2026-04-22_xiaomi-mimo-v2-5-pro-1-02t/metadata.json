@@ -1,0 +1,48 @@
+{
+  "name": "Xiaomi MiMo-V2.5-Pro (1.02T)",
+  "slug": "xiaomi-mimo-v2-5-pro-1-02t",
+  "date": "2026-04-22",
+  "company": "Xiaomi",
+  "decoder": "Sparse MoE",
+  "scale": "1.02T total, 42B active (4.1% active)",
+  "summary": "Trillion-parameter sparse MoE model for long-horizon agentic and software-engineering tasks.",
+  "image": "https://sebastianraschka.com/llm-architecture-gallery/images/architectures/xiaomi-mimo25-pro.webp",
+  "fact_sheet": "https://sebastianraschka.com/llm-architecture-gallery/models/xiaomi-mimo-v2-5-pro-1-02t/",
+  "order": 65,
+  "facts": {
+    "Architecture and specifications": {
+      "Scale": "1.02T total, 42B active (4.1% active)",
+      "Context (tokens)": "1,048,576",
+      "Vocabulary": "152,576 (~152k)",
+      "License": "MIT License",
+      "Model release date": "2026-04-22",
+      "Decoder type": "Sparse MoE",
+      "Attention": "GQA with 6:1 sliding-window/global attention",
+      "Layer mix": "60 sliding-window + 10 global",
+      "KV cache / token (bf16)": "350 KiB · Very high",
+      "Key detail": "Scales the MiMo-V2.5 Pro stack to 70 layers, 384 routed experts, top-8 routing, and a 1M-token context window. Three MTP modules with dense feed-forward networks draft tokens for the main decoder.",
+      "Implementation note": "Both sliding-window and global attention multiply the projected values by 0.612 before caching them."
+    },
+    "Training and benchmarks": {
+      "Pretraining data": "27T tokens Reported pretraining budget for the Pro model.",
+      "Post-training methods": "SFT, RL, Distillation SFT, domain-specialized RL teachers, and multi-teacher on-policy distillation (MOPD).",
+      "AA Intelligence Index v5.0.2": "Total score N/A Knowledge Work 15.1 Coding N/A Science N/A General N/A",
+      "AA Intelligence Index v4.3.2": "Total score 26.0 General 34.6 Scientific 19.8 Coding 25.3 Agents 22.2"
+    },
+    "Further reading and tools": {}
+  },
+  "related_concepts": [
+    "RMSNorm",
+    "GQA",
+    "SWA",
+    "MoE",
+    "RoPE",
+    "MTP"
+  ],
+  "links": {
+    "Model configuration": "https://huggingface.co/XiaomiMiMo/MiMo-V2.5-Pro/blob/main/config.json",
+    "Technical report": "https://mimo.xiaomi.com/mimo-v2-5",
+    "Model license": "https://huggingface.co/XiaomiMiMo/MiMo-V2.5-Pro/blob/main/README.md",
+    "Estimate memory for Xiaomi MiMo-V2.5-Pro 1.02T": "https://sebastianraschka.com/llm-architecture-gallery/memory-calculator/?model=xiaomi-mimo-v2-5-pro-1-02t"
+  }
+}

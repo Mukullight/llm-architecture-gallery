@@ -1,0 +1,43 @@
+{
+  "name": "Nanbeige 4.1 (3B)",
+  "slug": "nanbeige-4-1-3b",
+  "date": "2026-02-10",
+  "company": "BOSS Zhipin",
+  "decoder": "Dense",
+  "scale": "3B parameters",
+  "summary": "Small on-device oriented model that stays close to Llama 3.2 while nudging the scaling choices.",
+  "image": "https://sebastianraschka.com/llm-architecture-gallery/images/architectures/nanbeige-4-1-3b.webp",
+  "fact_sheet": "https://sebastianraschka.com/llm-architecture-gallery/models/nanbeige-4-1-3b/",
+  "order": 44,
+  "facts": {
+    "Architecture and specifications": {
+      "Scale": "3B parameters",
+      "Context (tokens)": "262,144",
+      "License": "Apache License 2.0",
+      "Model release date": "2026-02-10",
+      "Decoder type": "Dense",
+      "Attention": "GQA",
+      "Layer mix": "32 GQA",
+      "KV cache / token (bf16)": "64 KiB · Low",
+      "Key detail": "Llama-like stack without tying input embeddings to the output layer."
+    },
+    "Training and benchmarks": {
+      "Pretraining data": "23T tokens (inherited base) Uses Nanbeige4-3B-Base, whose four pretraining phases total 23T tokens. The 4.1 release adds post-training.",
+      "Post-training methods": "SFT, RLHF, RLVR SFT, human-preference reward-model RL, pairwise RL, and reasoning/code RL with executable correctness checks.",
+      "AA Intelligence Index v4.3.2": "Total score 8.4 General N/A Scientific 5.4 Coding N/A Agents N/A"
+    },
+    "Further reading and tools": {}
+  },
+  "related_concepts": [
+    "RMSNorm",
+    "GQA",
+    "RoPE"
+  ],
+  "links": {
+    "Architecture source": "https://magazine.sebastianraschka.com/p/a-dream-of-spring-for-open-weight#%C2%A77-nanbeige-41-3b-a-strong-llama-3-successor",
+    "Model configuration": "https://huggingface.co/Nanbeige/Nanbeige4.1-3B/blob/main/config.json",
+    "Technical report": "https://arxiv.org/pdf/2602.13367",
+    "Model license": "https://huggingface.co/Nanbeige/Nanbeige4.1-3B/blob/main/README.md",
+    "Estimate memory for Nanbeige 4.1 3B": "https://sebastianraschka.com/llm-architecture-gallery/memory-calculator/?model=nanbeige-4-1-3b"
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "name": "DeepSeek V3.2 (671B)",
+  "slug": "deepseek-v3-2",
+  "date": "2025-12-01",
+  "company": "DeepSeek",
+  "decoder": "Sparse MoE",
+  "scale": "671B total, 37B active (5.5% active)",
+  "summary": "DeepSeek's successor keeps the V3 template but adds sparse attention to cut long-context costs.",
+  "image": "https://sebastianraschka.com/llm-architecture-gallery/images/architectures/deepseek-v3-2-671b.webp",
+  "fact_sheet": "https://sebastianraschka.com/llm-architecture-gallery/models/deepseek-v3-2/",
+  "order": 35,
+  "facts": {
+    "Architecture and specifications": {
+      "Scale": "671B total, 37B active (5.5% active)",
+      "Context (tokens)": "128,000",
+      "License": "MIT License",
+      "Model release date": "2025-12-01",
+      "Decoder type": "Sparse MoE",
+      "Attention": "MLA with DeepSeek Sparse Attention",
+      "Layer mix": "61 MLA/DSA",
+      "KV cache / token (bf16)": "83.875 KiB · Moderate",
+      "Key detail": "Adds sparse attention while retaining the DeepSeek V3-style MTP path."
+    },
+    "Training and benchmarks": {
+      "Pretraining data": "943.7B continued-training tokens + 2.1B indexer warm-up Additional DSA training from V3.1-Terminus. The report does not give a cumulative pretraining total.",
+      "Post-training methods": "SFT, RLVR, RL, Distillation Specialist distillation and mixed GRPO; rule-based reasoning/agent rewards and rubric-based generative rewards. Tool-use cold start uses SFT.",
+      "AA Intelligence Index v4.3.2": "Total score 16.0 General N/A Scientific 6.0 Coding N/A Agents N/A"
+    },
+    "Further reading and tools": {}
+  },
+  "related_concepts": [
+    "RMSNorm",
+    "MLA",
+    "MoE",
+    "DSA",
+    "MTP",
+    "RoPE"
+  ],
+  "links": {
+    "Architecture source": "https://magazine.sebastianraschka.com/p/the-big-llm-architecture-comparison#%C2%A716-deepseek-v32",
+    "Model configuration": "https://huggingface.co/deepseek-ai/DeepSeek-V3.2/blob/main/config.json",
+    "Technical report": "https://arxiv.org/pdf/2512.02556",
+    "Model license": "https://huggingface.co/deepseek-ai/DeepSeek-V3.2/blob/main/LICENSE",
+    "Estimate memory for DeepSeek V3.2": "https://sebastianraschka.com/llm-architecture-gallery/memory-calculator/?model=deepseek-v3-2"
+  }
+}

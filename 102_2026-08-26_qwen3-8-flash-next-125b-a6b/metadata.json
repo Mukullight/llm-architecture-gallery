@@ -1,0 +1,54 @@
+{
+  "name": "Qwen3.8-Flash-Next (125B-A6B)",
+  "slug": "qwen3-8-flash-next-125b-a6b",
+  "date": "2026-08-26",
+  "company": "Alibaba Cloud",
+  "decoder": "Sparse hybrid",
+  "scale": "125B core, 6B active (4.8% active); plus 51B n-gram embeddings and 4B MTP",
+  "summary": "Experimental vision-language MoE whose text backbone combines Gated DeltaNet, micro-block QSA, four-branch gated residuals, and n-gram embeddings; the figure omits the vision encoder and MTP head.",
+  "image": "https://sebastianraschka.com/llm-architecture-gallery/images/architectures/qwen3-8-flash-next.webp",
+  "fact_sheet": "https://sebastianraschka.com/llm-architecture-gallery/models/qwen3-8-flash-next-125b-a6b/",
+  "order": 102,
+  "facts": {
+    "Architecture and specifications": {
+      "Scale": "125B core, 6B active (4.8% active); plus 51B n-gram embeddings and 4B MTP",
+      "Context (tokens)": "262,144 native (1,000,000 with YaRN)",
+      "Vocabulary": "248,320 (~248k)",
+      "License": "Qwen Community License 1.0",
+      "Model release date": "2026-08-26",
+      "Decoder type": "Sparse hybrid",
+      "Attention": "3:1 Gated DeltaNet and Qwen Sparse Attention (QSA)",
+      "Layer mix": "12 QSA + 36 DeltaNet",
+      "KV cache / token (bf16)": "24 KiB · Very low",
+      "Key detail": "Replaces full attention with micro-block QSA while using four gated residual branches and a layer-2 n-gram embedding with ~320M rows across 16 hash heads."
+    },
+    "Training and benchmarks": {
+      "Pretraining data": "Not disclosed The architecture report gives proxy training budgets and relative savings, but no full-model token total.",
+      "Post-training methods": "Not disclosed The model card confirms post-training without specifying its methods.",
+      "AA Intelligence Index v5.1": "Total score N/A Knowledge Work N/A Coding 26.0 Science N/A General 26.6",
+      "AA Intelligence Index v5.0.2": "Total score 28.5 Knowledge Work 46.3 Coding 26.0 Science 14.1 General 26.6",
+      "AA Intelligence Index v4.3.2": "Total score 39.8 General 35.8 Scientific 24.6 Coding 37.9 Agents 55.1"
+    },
+    "Further reading and tools": {}
+  },
+  "related_concepts": [
+    "RMSNorm",
+    "Hybrid Attention",
+    "Qwen Sparse Attention",
+    "Gated Residuals",
+    "GQA",
+    "Gated Attention",
+    "PLE",
+    "MoE",
+    "QK-Norm",
+    "RoPE",
+    "SiLU",
+    "MTP"
+  ],
+  "links": {
+    "Model configuration": "https://huggingface.co/Qwen/Qwen3.8-Flash-Next/blob/main/config.json",
+    "Technical report": "https://github.com/QwenLM/Qwen3.8-Flash-Next/blob/main/tech_report.pdf",
+    "Model license": "https://huggingface.co/Qwen/Qwen3.8-Flash-Next/blob/main/LICENSE",
+    "Estimate memory for Qwen3.8-Flash-Next 125B-A6B": "https://sebastianraschka.com/llm-architecture-gallery/memory-calculator/?model=qwen3-8-flash-next-125b-a6b"
+  }
+}

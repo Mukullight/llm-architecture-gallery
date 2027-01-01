@@ -1,0 +1,47 @@
+{
+  "name": "Xiaomi MiMo-V2-Flash (309B)",
+  "slug": "xiaomi-mimo-v2-flash-309b",
+  "date": "2025-12-16",
+  "company": "Xiaomi",
+  "decoder": "Sparse MoE",
+  "scale": "309B total, 15B active (4.9% active)",
+  "summary": "Large MoE model that pushes sliding-window attention harder than most contemporaries.",
+  "image": "https://sebastianraschka.com/llm-architecture-gallery/images/architectures/xiaomi-mimo-v2-flash-309b.webp",
+  "fact_sheet": "https://sebastianraschka.com/llm-architecture-gallery/models/xiaomi-mimo-v2-flash-309b/",
+  "order": 38,
+  "facts": {
+    "Architecture and specifications": {
+      "Scale": "309B total, 15B active (4.9% active)",
+      "Context (tokens)": "262,144",
+      "License": "MIT License",
+      "Model release date": "2025-12-16",
+      "Decoder type": "Sparse MoE",
+      "Attention": "GQA with 8 sliding-window and 4 global KV heads. Keys have 192 dimensions and values have 128.",
+      "Layer mix": "39 sliding-window + 9 global",
+      "KV cache / token (bf16)": "217.5 KiB · High",
+      "Key detail": "Uses an unusually small 128-token local window plus multi-token prediction.",
+      "Implementation note": "Both sliding-window and global attention multiply the projected values by 0.707 before caching them."
+    },
+    "Training and benchmarks": {
+      "Pretraining data": "27T tokens Reported pretraining budget.",
+      "Post-training methods": "SFT, RL, Distillation, RLVR SFT, domain-specialized RL, and multi-teacher on-policy distillation. Verifiable tasks use programmatic and LLM verification; subjective helpfulness and safety use rubric-based LLM rewards.",
+      "AA Intelligence Index v4.3.2": "Total score 16.0 General N/A Scientific 4.3 Coding N/A Agents N/A"
+    },
+    "Further reading and tools": {}
+  },
+  "related_concepts": [
+    "RMSNorm",
+    "GQA",
+    "SWA",
+    "MoE",
+    "MTP",
+    "RoPE"
+  ],
+  "links": {
+    "Architecture source": "https://magazine.sebastianraschka.com/p/the-big-llm-architecture-comparison#%C2%A719-xiaomi-mimo-v2-flash",
+    "Model configuration": "https://huggingface.co/XiaomiMiMo/MiMo-V2-Flash/blob/main/config.json",
+    "Technical report": "https://arxiv.org/pdf/2601.02780",
+    "Model license": "https://huggingface.co/XiaomiMiMo/MiMo-V2-Flash/blob/main/README.md",
+    "Estimate memory for Xiaomi MiMo-V2-Flash 309B": "https://sebastianraschka.com/llm-architecture-gallery/memory-calculator/?model=xiaomi-mimo-v2-flash-309b"
+  }
+}

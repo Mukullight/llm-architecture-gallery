@@ -1,0 +1,44 @@
+{
+  "name": "LFM2.5 (350M)",
+  "slug": "lfm2-5-350m",
+  "date": "2026-05-28",
+  "company": "Liquid AI",
+  "decoder": "Dense hybrid",
+  "scale": "350M parameters",
+  "summary": "Liquid AI's compact LFM2.5 model combines double-gated LIV convolution blocks with periodic GQA layers.",
+  "image": "https://sebastianraschka.com/llm-architecture-gallery/images/architectures/lfm2-5-350m.webp",
+  "fact_sheet": "https://sebastianraschka.com/llm-architecture-gallery/models/lfm2-5-350m/",
+  "order": 75,
+  "facts": {
+    "Architecture and specifications": {
+      "Scale": "350M parameters",
+      "Context (tokens)": "32,768",
+      "Vocabulary": "65,536 (~65k)",
+      "License": "LFM Open License v1.0",
+      "Model release date": "2026-05-28",
+      "Decoder type": "Dense hybrid",
+      "Attention": "LIV convolution blocks plus GQA with QK-Norm",
+      "Layer mix": "10 LIV conv + 6 GQA",
+      "KV cache / token (bf16)": "12 KiB · Very low",
+      "Key detail": "GQA appears in layers 3, 6, 9, 11, 13, and 15 of the 16-layer stack. The 4,608-wide feed-forward network follows each sequence mixer."
+    },
+    "Training and benchmarks": {
+      "Pretraining data": "28T tokens The pretraining budget was extended from 10T to 28T tokens.",
+      "Post-training methods": "RL The release confirms large-scale multi-stage reinforcement learning without a complete breakdown of the alignment methods."
+    },
+    "Further reading and tools": {}
+  },
+  "related_concepts": [
+    "RMSNorm",
+    "GQA",
+    "SiLU",
+    "RoPE",
+    "QK-Norm"
+  ],
+  "links": {
+    "Model configuration": "https://huggingface.co/LiquidAI/LFM2.5-350M/blob/main/config.json",
+    "Technical report": "https://www.liquid.ai/blog/lfm2-5-350m-no-size-left-behind",
+    "Model license": "https://huggingface.co/LiquidAI/LFM2.5-350M/blob/main/LICENSE",
+    "Estimate memory for LFM2.5 350M": "https://sebastianraschka.com/llm-architecture-gallery/memory-calculator/?model=lfm2-5-350m"
+  }
+}

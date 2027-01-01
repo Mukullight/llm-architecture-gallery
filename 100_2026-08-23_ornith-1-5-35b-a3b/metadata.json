@@ -1,0 +1,49 @@
+{
+  "name": "Ornith 1.5 (35B-A3B)",
+  "slug": "ornith-1-5-35b-a3b",
+  "date": "2026-08-23",
+  "company": "Ornith",
+  "decoder": "Sparse hybrid",
+  "scale": "35B total, 3B active (8.6% active)",
+  "summary": "Uses the same sparse-hybrid decoder geometry as Qwen3.6 35B-A3B, paired with Ornith's self-improvement training recipe.",
+  "image": "https://sebastianraschka.com/llm-architecture-gallery/images/architectures/ornith-1-5-35b-a3b.webp",
+  "fact_sheet": "https://sebastianraschka.com/llm-architecture-gallery/models/ornith-1-5-35b-a3b/",
+  "order": 100,
+  "facts": {
+    "Architecture and specifications": {
+      "Scale": "35B total, 3B active (8.6% active)",
+      "Context (tokens)": "262,144 native (1,000,000 with YaRN)",
+      "Vocabulary": "248,320 (~248k)",
+      "License": "MIT License",
+      "Model release date": "2026-08-23",
+      "Decoder type": "Sparse hybrid",
+      "Attention": "3:1 Gated DeltaNet and Gated Attention",
+      "Layer mix": "10 gated attention + 30 DeltaNet",
+      "KV cache / token (bf16)": "20 KiB · Very low",
+      "Key detail": "Matches Qwen3.6 35B-A3B's 40-layer decoder geometry, with 256 routed experts, top-8 routing, and one shared expert. The checkpoint also includes one MTP layer."
+    },
+    "Training and benchmarks": {
+      "Pretraining data": "Not disclosed The card describes its Ornith 1.0 lineage but provides no inherited or additional pretraining-token total.",
+      "Post-training methods": "RL GRPO-based self-improvement trains on generated tasks, scaffolds, and agent rollouts. Rewards include correctness on verifiable tasks and broader completion criteria."
+    },
+    "Further reading and tools": {}
+  },
+  "related_concepts": [
+    "RMSNorm",
+    "Hybrid Attention",
+    "GQA",
+    "Gated Attention",
+    "QK-Norm",
+    "RoPE",
+    "ShortConv",
+    "SiLU",
+    "MoE",
+    "MTP"
+  ],
+  "links": {
+    "Model configuration": "https://huggingface.co/ornith-ai/Ornith-1.5-35B-A3B/blob/main/config.json",
+    "Technical report": "https://ornith.ai/ornith_1_5.html",
+    "Model license": "https://huggingface.co/ornith-ai/Ornith-1.5-35B-A3B/blob/main/README.md",
+    "Estimate memory for Ornith 1.5 35B-A3B": "https://sebastianraschka.com/llm-architecture-gallery/memory-calculator/?model=ornith-1-5-35b-a3b"
+  }
+}

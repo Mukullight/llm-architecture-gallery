@@ -1,0 +1,48 @@
+{
+  "name": "Tencent Hy4-preview (770B-A49B)",
+  "slug": "tencent-hy4-preview-770b-a49b",
+  "date": "2026-08-28",
+  "company": "Tencent",
+  "decoder": "Sparse MoE",
+  "scale": "770B backbone, 49B active (6.4% active); plus 10B MTP",
+  "summary": "Tencent's 770B sparse MoE combines gated DeepSeek Sparse Attention, cross-layer index reuse, and four-stream identity Hyper-Connections.",
+  "image": "https://sebastianraschka.com/llm-architecture-gallery/images/architectures/tencent-hy4.webp",
+  "fact_sheet": "https://sebastianraschka.com/llm-architecture-gallery/models/tencent-hy4-preview-770b-a49b/",
+  "order": 103,
+  "facts": {
+    "Architecture and specifications": {
+      "Scale": "770B backbone, 49B active (6.4% active); plus 10B MTP",
+      "Context (tokens)": "1,048,576",
+      "Vocabulary": "120,832 (~121k)",
+      "License": "Apache License 2.0",
+      "Model release date": "2026-08-28",
+      "Decoder type": "Sparse MoE",
+      "Attention": "Gated MLA with DeepSeek Sparse Attention and IndexCache",
+      "Layer mix": "78 gated MLA/DSA + 1 MTP layer",
+      "KV cache / token (bf16)": "93 KiB · Moderate",
+      "Key detail": "Uses 256 routed experts with 8 routed plus 1 shared expert active per token, a top-2,048 DSA indexer, cross-layer index reuse, and four iHC residual streams."
+    },
+    "Training and benchmarks": {
+      "Pretraining data": "Not disclosed The release card says training data was scaled up but does not give a token count.",
+      "Post-training methods": "RL Core contributor Chenchen Zhang reports reinforcement-learning work on Hy4 preview. The full post-training recipe and reward types are not disclosed."
+    },
+    "Further reading and tools": {}
+  },
+  "related_concepts": [
+    "RMSNorm",
+    "mHC",
+    "MLA",
+    "DSA",
+    "IndexShare",
+    "Gated Attention",
+    "MoE",
+    "MTP",
+    "RoPE",
+    "SiLU"
+  ],
+  "links": {
+    "Model configuration": "https://huggingface.co/tencent/Hy4-preview/blob/main/config.json",
+    "Model license": "https://huggingface.co/tencent/Hy4-preview/blob/main/LICENSE",
+    "Estimate memory for Tencent Hy4-preview 770B-A49B": "https://sebastianraschka.com/llm-architecture-gallery/memory-calculator/?model=tencent-hy4-preview-770b-a49b"
+  }
+}

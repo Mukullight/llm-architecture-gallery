@@ -1,0 +1,44 @@
+{
+  "name": "JetBrains Mellum2 Thinking (12B-A2.5B)",
+  "slug": "jetbrains-mellum2-thinking-12b-a2-5b",
+  "date": "2026-06-01",
+  "company": "JetBrains",
+  "decoder": "Sparse MoE",
+  "scale": "12B total, 2.5B active (20.8% active)",
+  "summary": "JetBrains' Mellum2 Thinking is a compact reasoning-tuned sparse MoE for code and agentic workflows.",
+  "image": "https://sebastianraschka.com/llm-architecture-gallery/images/architectures/mellum2.webp",
+  "fact_sheet": "https://sebastianraschka.com/llm-architecture-gallery/models/jetbrains-mellum2-thinking-12b-a2-5b/",
+  "order": 77,
+  "facts": {
+    "Architecture and specifications": {
+      "Scale": "12B total, 2.5B active (20.8% active)",
+      "Context (tokens)": "131,072",
+      "Vocabulary": "98,304 (~98k)",
+      "License": "Apache License 2.0",
+      "Model release date": "2026-06-01",
+      "Decoder type": "Sparse MoE",
+      "Attention": "GQA with 3:1 sliding-window/full attention",
+      "Layer mix": "21 sliding-window + 7 full GQA",
+      "KV cache / token (bf16)": "56 KiB · Low",
+      "Key detail": "Uses 64 experts with 8 active per token, a 1024-token sliding window, and YaRN scaling on full-attention layers."
+    },
+    "Training and benchmarks": {
+      "Pretraining data": "~10.6T + 117B context-extension tokens Approximately 10.6T tokens in the main three-phase pretraining curriculum, followed by a separate approximately 117B-token long-context stage.",
+      "Post-training methods": "SFT, RLVR The Thinking checkpoint uses SFT followed by RL with verifiable rewards, using GRPO across code, math, tool use, and other tasks."
+    },
+    "Further reading and tools": {}
+  },
+  "related_concepts": [
+    "RMSNorm",
+    "GQA",
+    "SWA",
+    "MoE",
+    "RoPE"
+  ],
+  "links": {
+    "Model configuration": "https://huggingface.co/JetBrains/Mellum2-12B-A2.5B-Thinking/blob/main/config.json",
+    "Technical report": "https://arxiv.org/abs/2605.31268",
+    "Model license": "https://huggingface.co/JetBrains/Mellum2-12B-A2.5B-Thinking/blob/main/README.md",
+    "Estimate memory for JetBrains Mellum2 Thinking 12B-A2.5B": "https://sebastianraschka.com/llm-architecture-gallery/memory-calculator/?model=jetbrains-mellum2-thinking-12b-a2-5b"
+  }
+}

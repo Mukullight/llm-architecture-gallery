@@ -1,0 +1,44 @@
+{
+  "name": "OLMo 2 (7B)",
+  "slug": "olmo-2-7b",
+  "date": "2024-11-25",
+  "company": "Ai2",
+  "decoder": "Dense",
+  "scale": "7B parameters",
+  "summary": "Transparent dense model that keeps classic MHA and pushes normalization changes for training stability.",
+  "image": "https://sebastianraschka.com/llm-architecture-gallery/images/architectures/olmo-2-7b.webp",
+  "fact_sheet": "https://sebastianraschka.com/llm-architecture-gallery/models/olmo-2-7b/",
+  "order": 5,
+  "facts": {
+    "Architecture and specifications": {
+      "Scale": "7B parameters",
+      "Context (tokens)": "4,096",
+      "License": "Apache License 2.0",
+      "Model release date": "2024-11-25",
+      "Decoder type": "Dense",
+      "Attention": "MHA with QK-Norm",
+      "Layer mix": "32 MHA",
+      "KV cache / token (bf16)": "512 KiB · Very high",
+      "Key detail": "Uses inside-residual post-norm instead of the usual pre-norm layout."
+    },
+    "Training and benchmarks": {
+      "Pretraining data": "4.05T tokens per training branch 4T initial pretraining tokens, then three separate 50B-token mid-training branches whose weights are averaged.",
+      "Post-training methods": "SFT, DPO, RLVR The 7B Instruct release follows the Tulu 3 pipeline of supervised fine-tuning, direct preference optimization, and verifiable-reward RL.",
+      "AA Intelligence Index v4.3.2": "Total score 5.6"
+    },
+    "Further reading and tools": {}
+  },
+  "related_concepts": [
+    "RMSNorm",
+    "QK-Norm",
+    "MHA",
+    "RoPE"
+  ],
+  "links": {
+    "Architecture source": "https://magazine.sebastianraschka.com/p/the-big-llm-architecture-comparison#%C2%A723-olmo-2-summary",
+    "Model configuration": "https://huggingface.co/allenai/OLMo-2-1124-7B-Instruct/blob/main/config.json",
+    "Technical report": "https://arxiv.org/pdf/2501.00656",
+    "Model license": "https://huggingface.co/allenai/OLMo-2-1124-7B-Instruct/blob/main/README.md",
+    "Estimate memory for OLMo 2 7B": "https://sebastianraschka.com/llm-architecture-gallery/memory-calculator/?model=olmo-2-7b"
+  }
+}

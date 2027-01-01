@@ -1,0 +1,44 @@
+{
+  "name": "Nanbeige 4.2 (3B)",
+  "slug": "nanbeige-4-2-3b",
+  "date": "2026-07-21",
+  "company": "BOSS Zhipin",
+  "decoder": "Dense",
+  "scale": "4B total, 3B non-embedding",
+  "summary": "Compact agentic model that runs the same 22-layer dense transformer stack twice, resulting in 44 transformer blocks (layers) without duplicating the layer weights.",
+  "image": "https://sebastianraschka.com/llm-architecture-gallery/images/architectures/nanbeige-4-2-3b.webp",
+  "fact_sheet": "https://sebastianraschka.com/llm-architecture-gallery/models/nanbeige-4-2-3b/",
+  "order": 92,
+  "facts": {
+    "Architecture and specifications": {
+      "Scale": "4B total, 3B non-embedding",
+      "Context (tokens)": "262,144",
+      "Vocabulary": "166,144 (~166k)",
+      "License": "Apache License 2.0",
+      "Model release date": "2026-07-21",
+      "Decoder type": "Dense",
+      "Attention": "GQA with RoPE",
+      "Layer mix": "22 shared GQA layers × 2 passes",
+      "KV cache / token (bf16)": "176 KiB · High",
+      "Key detail": "Reuses the same 22-layer stack for a second pass, giving 44 block applications with 3B non-embedding parameters."
+    },
+    "Training and benchmarks": {
+      "Pretraining data": "28T tokens The new looped architecture was pretrained from scratch on 28T tokens.",
+      "Post-training methods": "SFT, RLHF, RLVR Three-stage SFT, two-stage RLHF, reasoning RL with correctness and length rewards, and agentic RL using executable task checks and action rubrics."
+    },
+    "Further reading and tools": {}
+  },
+  "related_concepts": [
+    "RMSNorm",
+    "Looped Transformer",
+    "GQA",
+    "RoPE",
+    "SiLU"
+  ],
+  "links": {
+    "Model configuration": "https://huggingface.co/Nanbeige/Nanbeige4.2-3B/blob/main/config.json",
+    "Technical report": "https://huggingface.co/Nanbeige/Nanbeige4.2-3B/blob/main/Nanbeige42_report.pdf",
+    "Model license": "https://huggingface.co/Nanbeige/Nanbeige4.2-3B/blob/main/README.md",
+    "Estimate memory for Nanbeige 4.2 3B": "https://sebastianraschka.com/llm-architecture-gallery/memory-calculator/?model=nanbeige-4-2-3b"
+  }
+}

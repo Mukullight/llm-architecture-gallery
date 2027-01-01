@@ -1,0 +1,47 @@
+{
+  "name": "Qwen3.5 (397B)",
+  "slug": "qwen3-5-397b",
+  "date": "2026-02-16",
+  "company": "Alibaba Cloud",
+  "decoder": "Sparse hybrid",
+  "scale": "397B total, 17B active (4.3% active)",
+  "summary": "Mainline Qwen refresh that brings the Next-style hybrid attention into the flagship series.",
+  "image": "https://sebastianraschka.com/llm-architecture-gallery/images/architectures/qwen3-5-397b.webp",
+  "fact_sheet": "https://sebastianraschka.com/llm-architecture-gallery/models/qwen3-5-397b/",
+  "order": 49,
+  "facts": {
+    "Architecture and specifications": {
+      "Scale": "397B total, 17B active (4.3% active)",
+      "Context (tokens)": "262,144 native (1,010,000 with YaRN)",
+      "License": "Apache License 2.0",
+      "Model release date": "2026-02-16",
+      "Decoder type": "Sparse hybrid",
+      "Attention": "3:1 Gated DeltaNet and gated attention with GQA",
+      "Layer mix": "15 gated attention + 45 DeltaNet",
+      "KV cache / token (bf16)": "30 KiB · Low",
+      "Key detail": "Turns the former Qwen3-Next side branch into the new core design with 512 experts and 17B active parameters. The checkpoint includes one MTP layer for speculative decoding."
+    },
+    "Training and benchmarks": {
+      "Pretraining data": "Not disclosed The model card describes multimodal pretraining without a token total.",
+      "Post-training methods": "RL Large-scale RL across agent environments is confirmed; the card does not specify all post-training stages.",
+      "AA Intelligence Index v4.3.2": "Total score 21.4 General N/A Scientific 10.3 Coding N/A Agents N/A"
+    },
+    "Further reading and tools": {}
+  },
+  "related_concepts": [
+    "RMSNorm",
+    "MoE",
+    "GQA",
+    "Gated Attention",
+    "Hybrid Attention",
+    "RoPE",
+    "MTP"
+  ],
+  "links": {
+    "Architecture source": "https://magazine.sebastianraschka.com/p/a-dream-of-spring-for-open-weight#%C2%A78-qwen35-and-the-continuation-of-hybrid-attention",
+    "Model configuration": "https://huggingface.co/Qwen/Qwen3.5-397B-A17B/blob/main/config.json",
+    "From-scratch implementation": "https://github.com/rasbt/LLMs-from-scratch/tree/main/ch05/16_qwen3.5",
+    "Model license": "https://huggingface.co/Qwen/Qwen3.5-397B-A17B/blob/main/LICENSE",
+    "Estimate memory for Qwen3.5 397B": "https://sebastianraschka.com/llm-architecture-gallery/memory-calculator/?model=qwen3-5-397b"
+  }
+}

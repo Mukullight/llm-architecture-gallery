@@ -1,0 +1,46 @@
+{
+  "name": "AliceAI-Foundation (80B-A3B-Base)",
+  "slug": "aliceai-foundation-80b-a3b-base",
+  "date": "2026-09-21",
+  "company": "Yandex",
+  "decoder": "Sparse hybrid",
+  "scale": "80B total, 3B active (3.8% active)",
+  "summary": "Yandex's AliceAI base model repeats a group of three Kimi Delta Attention layers and one gated grouped-query attention layer 12 times. All 48 layers use a mixture of experts.",
+  "image": "https://sebastianraschka.com/llm-architecture-gallery/images/architectures/aliceai-foundation-80b-a3b-base.webp",
+  "fact_sheet": "https://sebastianraschka.com/llm-architecture-gallery/models/aliceai-foundation-80b-a3b-base/",
+  "order": 105,
+  "facts": {
+    "Architecture and specifications": {
+      "Scale": "80B total, 3B active (3.8% active)",
+      "Context (tokens)": "262,144",
+      "Vocabulary": "129,024",
+      "License": "Apache License 2.0",
+      "Model release date": "2026-09-21",
+      "Decoder type": "Sparse hybrid",
+      "Attention": "Kimi Delta Attention and gated GQA with 16 query heads and 2 KV heads",
+      "Layer mix": "36 Kimi Delta Attention + 12 gated GQA, plus 1 MTP layer",
+      "KV cache / token (bf16)": "24 KiB · Very low",
+      "Key detail": "Block Attention Residuals let each group of layers learn how much to draw from earlier blocks. Each MoE layer selects 10 of 512 routed experts and one shared expert per token."
+    },
+    "Training and benchmarks": {
+      "Pretraining data": "18.07T tokens across four stages General pretraining used 17.5T tokens. Two context-extension stages added 50B and 240B tokens, followed by 280B tokens of reasoning and agent data.",
+      "Post-training methods": "None (base model) Yandex released the pretrained base checkpoint. Reasoning traces and tool-use examples were part of pretraining."
+    },
+    "Further reading and tools": {}
+  },
+  "related_concepts": [
+    "RMSNorm",
+    "Hybrid Attention",
+    "GQA",
+    "Gated Attention",
+    "Attention Residuals",
+    "MoE",
+    "MTP"
+  ],
+  "links": {
+    "Model configuration": "https://huggingface.co/yandex/AliceAI-Foundation-80B-A3B-Base/blob/main/config.json",
+    "Technical report": "https://arxiv.org/abs/2611.34529",
+    "Model license": "https://www.apache.org/licenses/LICENSE-2.0",
+    "Estimate memory for AliceAI-Foundation 80B-A3B-Base": "https://sebastianraschka.com/llm-architecture-gallery/memory-calculator/?model=aliceai-foundation-80b-a3b-base"
+  }
+}

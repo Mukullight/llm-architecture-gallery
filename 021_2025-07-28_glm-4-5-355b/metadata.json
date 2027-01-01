@@ -1,0 +1,46 @@
+{
+  "name": "GLM-4.5 (355B)",
+  "slug": "glm-4-5-355b",
+  "date": "2025-07-28",
+  "company": "Z.ai",
+  "decoder": "Sparse MoE",
+  "scale": "355B total, 32B active (9% active)",
+  "summary": "Agent-oriented instruction/reasoning hybrid that borrows DeepSeek's dense-prefix MoE layout.",
+  "image": "https://sebastianraschka.com/llm-architecture-gallery/images/architectures/glm-4-5-355b.webp",
+  "fact_sheet": "https://sebastianraschka.com/llm-architecture-gallery/models/glm-4-5-355b/",
+  "order": 21,
+  "facts": {
+    "Architecture and specifications": {
+      "Scale": "355B total, 32B active (9% active)",
+      "Context (tokens)": "131,072",
+      "License": "MIT License",
+      "Model release date": "2025-07-28",
+      "Decoder type": "Sparse MoE",
+      "Attention": "GQA with QK-Norm",
+      "Layer mix": "92 GQA",
+      "KV cache / token (bf16)": "368 KiB · Very high",
+      "Key detail": "Starts with three dense layers before MoE routing, keeps a shared expert, and uses MTP during training."
+    },
+    "Training and benchmarks": {
+      "Pretraining data": "23T tokens Combined pretraining and mid-training budget.",
+      "Post-training methods": "SFT, RLVR, RLHF, RLAIF, Distillation SFT and expert RL cover reasoning, agents, and chat; expert capabilities are distilled into the final model.",
+      "AA Intelligence Index v4.3.2": "Total score 12.8 General N/A Scientific 6.5 Coding N/A Agents N/A"
+    },
+    "Further reading and tools": {}
+  },
+  "related_concepts": [
+    "RMSNorm",
+    "QK-Norm",
+    "GQA",
+    "MoE",
+    "MTP",
+    "RoPE"
+  ],
+  "links": {
+    "Architecture source": "https://magazine.sebastianraschka.com/p/the-big-llm-architecture-comparison#%C2%A711-glm-45",
+    "Model configuration": "https://huggingface.co/zai-org/GLM-4.5/blob/main/config.json",
+    "Technical report": "https://arxiv.org/pdf/2508.06471",
+    "Model license": "https://huggingface.co/zai-org/GLM-4.5/blob/main/README.md",
+    "Estimate memory for GLM-4.5 355B": "https://sebastianraschka.com/llm-architecture-gallery/memory-calculator/?model=glm-4-5-355b"
+  }
+}

@@ -1,0 +1,45 @@
+{
+  "name": "Olala v1.0 Mini (7A1B)",
+  "slug": "olala-v1-0-mini-7a1b",
+  "date": "2026-11-19",
+  "company": "OVHai LLM (OVHcloud)",
+  "decoder": "Hybrid MoE",
+  "scale": "6.8B total, ~1B active (~14.7% active)",
+  "summary": "Olala v1.0 Mini 7A1B pairs 29 Mamba-3 layers with 7 differential tensor-product attention layers. Each of its 36 layers uses a latent MoE and GeoNorm residual connections.",
+  "image": "https://sebastianraschka.com/llm-architecture-gallery/images/architectures/olala-v1-0-mini-7a1b.webp",
+  "fact_sheet": "https://sebastianraschka.com/llm-architecture-gallery/models/olala-v1-0-mini-7a1b/",
+  "order": 131,
+  "facts": {
+    "Architecture and specifications": {
+      "Scale": "6.8B total, ~1B active (~14.7% active)",
+      "Context (tokens)": "32,768",
+      "Vocabulary": "151,936",
+      "License": "Apache License 2.0",
+      "Model release date": "2026-11-19",
+      "Decoder type": "Hybrid MoE",
+      "Attention": "Differential tensor-product attention (DiffTPA) with 36 signal heads, 12 noise heads, and a gated output",
+      "Layer mix": "29 Mamba-3 + 7 DiffTPA",
+      "KV cache / token (bf16)": "15.3125 KiB (rank-4 factorized cache) · Very low",
+      "Key detail": "The router selects 6 of 256 experts from the full 1,536-dimensional input. Those experts operate on 384 dimensions, while one shared expert processes the full input."
+    },
+    "Training and benchmarks": {
+      "Pretraining data": "12.8T tokens Main pretraining used 10.4T tokens of multilingual text, code, mathematics, and translations. Annealing added 2.38T tokens with more mathematics, code, and instruction data.",
+      "Post-training methods": "SFT, RL Supervised fine-tuning used 36.9M samples (about 162B tokens). Four RL stages covered instruction following and math, code, assistant behavior, and tool use."
+    },
+    "Further reading and tools": {}
+  },
+  "related_concepts": [
+    "RMSNorm",
+    "LatentMoE",
+    "MoE",
+    "Gated Attention",
+    "QK-Norm",
+    "NoPE"
+  ],
+  "links": {
+    "Model configuration": "https://huggingface.co/OVHaiLLM/Olala-v1.0-mini-7A1B/blob/main/config.json",
+    "Technical report": "https://huggingface.co/OVHaiLLM/Olala-v1.0-mini-7A1B/blob/main/Olala-v1.0-mini.pdf",
+    "Model license": "https://huggingface.co/OVHaiLLM/Olala-v1.0-mini-7A1B/blob/main/LICENSE",
+    "Estimate memory for Olala v1.0 Mini 7A1B": "https://sebastianraschka.com/llm-architecture-gallery/memory-calculator/?model=olala-v1-0-mini-7a1b"
+  }
+}

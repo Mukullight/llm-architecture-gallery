@@ -1,0 +1,46 @@
+{
+  "name": "Laguna XS 2.1 (33B)",
+  "slug": "laguna-xs-2-1",
+  "date": "2026-07-02",
+  "company": "Poolside",
+  "decoder": "Sparse MoE",
+  "scale": "33B total, 3B active (9.1% active)",
+  "summary": "Poolside's 33B Laguna refresh extends the sparse MoE architecture to 262k context while keeping about 3B parameters active per token.",
+  "image": "https://sebastianraschka.com/llm-architecture-gallery/images/architectures/laguna-xs-2-1.webp",
+  "fact_sheet": "https://sebastianraschka.com/llm-architecture-gallery/models/laguna-xs-2-1/",
+  "order": 85,
+  "facts": {
+    "Architecture and specifications": {
+      "Scale": "33B total, 3B active (9.1% active)",
+      "Context (tokens)": "262,144",
+      "Vocabulary": "100,352 (~100k)",
+      "License": "OpenMDW License 1.1",
+      "Model release date": "2026-07-02",
+      "Decoder type": "Sparse MoE",
+      "Attention": "Gated GQA with QK-Norm and 3:1 sliding-window/global attention",
+      "Layer mix": "30 sliding-window + 10 global GQA",
+      "KV cache / token (bf16)": "160 KiB · Moderate",
+      "Key detail": "Uses 256 routed experts with top-8 routing plus one shared expert, a dense first layer, and per-layer query-head counts."
+    },
+    "Training and benchmarks": {
+      "Pretraining data": "Not disclosed The version-specific release sources do not give a token total; the linked earlier report covers XS.2.",
+      "Post-training methods": "RL The model card confirms reinforcement learning but does not publish the complete version-specific post-training recipe."
+    },
+    "Further reading and tools": {}
+  },
+  "related_concepts": [
+    "RMSNorm",
+    "GQA",
+    "QK-Norm",
+    "SWA",
+    "MoE",
+    "Attention Budgeting",
+    "RoPE"
+  ],
+  "links": {
+    "Model configuration": "https://huggingface.co/poolside/Laguna-XS-2.1/blob/main/config.json",
+    "Technical report": "https://huggingface.co/poolside/Laguna-XS-2.1",
+    "Model license": "https://huggingface.co/poolside/Laguna-XS-2.1/blob/main/LICENSE.md",
+    "Estimate memory for Laguna XS 2.1": "https://sebastianraschka.com/llm-architecture-gallery/memory-calculator/?model=laguna-xs-2-1"
+  }
+}

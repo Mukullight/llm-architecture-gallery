@@ -1,0 +1,46 @@
+{
+  "name": "GLM-5.1 (744B)",
+  "slug": "glm-5-1",
+  "date": "2026-04-07",
+  "company": "Z.ai",
+  "decoder": "Sparse MoE",
+  "scale": "744B total, 40B active (5.4% active)",
+  "summary": "Post-trained GLM refresh that keeps the GLM-5 backbone intact but targets stronger long-horizon agentic coding.",
+  "image": "https://sebastianraschka.com/llm-architecture-gallery/images/architectures/glm-5-1.webp",
+  "fact_sheet": "https://sebastianraschka.com/llm-architecture-gallery/models/glm-5-1/",
+  "order": 60,
+  "facts": {
+    "Architecture and specifications": {
+      "Scale": "744B total, 40B active (5.4% active)",
+      "Context (tokens)": "202,752",
+      "License": "MIT License",
+      "Model release date": "2026-04-07",
+      "Decoder type": "Sparse MoE",
+      "Attention": "MLA with DeepSeek Sparse Attention",
+      "Layer mix": "78 MLA/DSA",
+      "KV cache / token (bf16)": "107.25 KiB · Moderate",
+      "Key detail": "Architecture stays aligned with GLM-5, including its MTP-capable backbone; the main shift is post-training."
+    },
+    "Training and benchmarks": {
+      "Pretraining data": "Not disclosed The official model card does not give a version-specific pretraining-token total.",
+      "Post-training methods": "Not disclosed The official model card and documentation do not itemize version-specific training stages.",
+      "AA Intelligence Index v5.0.2": "Total score N/A Knowledge Work 19.7 Coding N/A Science N/A General N/A",
+      "AA Intelligence Index v4.3.2": "Total score 26.1 General 34.7 Scientific 17.3 Coding 23.4 Agents 25.3"
+    },
+    "Further reading and tools": {}
+  },
+  "related_concepts": [
+    "RMSNorm",
+    "MLA",
+    "MoE",
+    "DSA",
+    "MTP",
+    "RoPE"
+  ],
+  "links": {
+    "Model configuration": "https://huggingface.co/zai-org/GLM-5.1/blob/main/config.json",
+    "Technical report": "https://arxiv.org/pdf/2602.15763",
+    "Model license": "https://huggingface.co/zai-org/GLM-5.1/blob/main/README.md",
+    "Estimate memory for GLM-5.1": "https://sebastianraschka.com/llm-architecture-gallery/memory-calculator/?model=glm-5-1"
+  }
+}

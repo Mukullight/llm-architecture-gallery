@@ -1,0 +1,46 @@
+{
+  "name": "Domyn Edge (3.93B)",
+  "slug": "domyn-edge-3-93b",
+  "date": "2026-10-20",
+  "company": "Domyn",
+  "decoder": "Dense",
+  "scale": "3.93B parameters",
+  "summary": "Domyn Edge uses wider heads in its global attention layers. Domyn trained it on sequences up to 1,048,576 tokens and recommends 262,144 for inference.",
+  "image": "https://sebastianraschka.com/llm-architecture-gallery/images/architectures/domyn-edge-3-93b.webp",
+  "fact_sheet": "https://sebastianraschka.com/llm-architecture-gallery/models/domyn-edge-3-93b/",
+  "order": 119,
+  "facts": {
+    "Architecture and specifications": {
+      "Scale": "3.93B parameters",
+      "Context (tokens)": "262,144",
+      "Vocabulary": "115,272 (~115k)",
+      "License": "Apache License 2.0",
+      "Model release date": "2026-10-20",
+      "Decoder type": "Dense",
+      "Attention": "GQA with 32 query heads and 8 KV heads. Local layers use 64-dimensional heads with RoPE and look back 1,024 tokens. Global layers use 256-dimensional heads and NoPE.",
+      "Layer mix": "24 sliding-window + 12 global GQA",
+      "KV cache / token (bf16)": "144 KiB · Moderate",
+      "Key detail": "The 2,560-wide decoder uses tied embeddings and a 9,728-wide SwiGLU feed-forward layer. Each block applies RMSNorm before and after both sublayers. QK-Norm learns a scale for keys only."
+    },
+    "Training and benchmarks": {
+      "Pretraining data": "13.03T tokens Domyn trained the base model from scratch in six stages on the Leonardo supercomputer. The first stage used an 8.44T-token mix of web, code, STEM, multilingual, and synthetic data.",
+      "Post-training methods": "SFT Domyn fine-tuned the separate Domyn Edge SFT checkpoint on math, code, tool use, and instruction following. Its supervised training included conversations up to 512k tokens long."
+    },
+    "Further reading and tools": {}
+  },
+  "related_concepts": [
+    "RMSNorm",
+    "GQA",
+    "SWA",
+    "RoPE",
+    "NoPE",
+    "QK-Norm",
+    "SiLU"
+  ],
+  "links": {
+    "Architecture source": "https://huggingface.co/domyn/Domyn-Edge-Base#model-summary",
+    "Model configuration": "https://huggingface.co/domyn/Domyn-Edge-Base/blob/main/config.json",
+    "Model license": "https://www.apache.org/licenses/LICENSE-2.0",
+    "Estimate memory for Domyn Edge 3.93B": "https://sebastianraschka.com/llm-architecture-gallery/memory-calculator/?model=domyn-edge-3-93b"
+  }
+}

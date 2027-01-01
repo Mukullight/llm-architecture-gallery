@@ -1,0 +1,43 @@
+{
+  "name": "SmolLM3 (3B)",
+  "slug": "smollm3-3b",
+  "date": "2025-06-19",
+  "company": "Hugging Face",
+  "decoder": "Dense",
+  "scale": "3B parameters",
+  "summary": "Compact dense model that experiments with leaving out positional encodings in selected layers.",
+  "image": "https://sebastianraschka.com/llm-architecture-gallery/images/architectures/smollm3-3b.webp",
+  "fact_sheet": "https://sebastianraschka.com/llm-architecture-gallery/models/smollm3-3b/",
+  "order": 19,
+  "facts": {
+    "Architecture and specifications": {
+      "Scale": "3B parameters",
+      "Context (tokens)": "131,072",
+      "License": "Apache License 2.0",
+      "Model release date": "2025-06-19",
+      "Decoder type": "Dense",
+      "Attention": "GQA with periodic NoPE layers",
+      "Layer mix": "36 GQA",
+      "KV cache / token (bf16)": "72 KiB · Low",
+      "Key detail": "Every fourth layer omits RoPE to test a NoPE-style cadence."
+    },
+    "Training and benchmarks": {
+      "Pretraining data": "11.2T tokens Reported pretraining total; reasoning mid-training adds 140B tokens separately.",
+      "Post-training methods": "SFT, APO For SmolLM3-3B Instruct, SFT is followed by Anchored Preference Optimization and checkpoint merging. The linked Base checkpoint precedes these stages."
+    },
+    "Further reading and tools": {}
+  },
+  "related_concepts": [
+    "RMSNorm",
+    "NoPE",
+    "GQA",
+    "RoPE"
+  ],
+  "links": {
+    "Architecture source": "https://magazine.sebastianraschka.com/p/the-big-llm-architecture-comparison#%C2%A77-smollm3",
+    "Model configuration": "https://huggingface.co/HuggingFaceTB/SmolLM3-3B-Base/blob/main/config.json",
+    "Technical report": "https://huggingface.co/blog/smollm3",
+    "Model license": "https://huggingface.co/HuggingFaceTB/SmolLM3-3B-Base/blob/main/README.md",
+    "Estimate memory for SmolLM3 3B": "https://sebastianraschka.com/llm-architecture-gallery/memory-calculator/?model=smollm3-3b"
+  }
+}

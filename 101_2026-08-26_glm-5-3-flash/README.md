@@ -1,0 +1,48 @@
+# GLM-5.3-Flash (320B)
+
+**Z.ai** · Released 2026-08-26 · #101 of 152 (oldest → newest)
+
+> Natively multimodal GLM refresh, previously previewed as Ox Alpha, that replaces most MLA/DSA layers with Kimi Delta Attention and adds four-stream mHC.
+
+[![GLM-5.3-Flash (320B) architecture diagram](https://sebastianraschka.com/llm-architecture-gallery/images/architectures/glm-5.3-flash.webp)](https://sebastianraschka.com/llm-architecture-gallery/images/architectures/glm-5.3-flash.webp)
+
+*Diagram © Sebastian Raschka, shown from the original gallery.*
+
+## Architecture and specifications
+
+| Field | Value |
+|---|---|
+| Scale | 320B total, 18B active (5.6% active) |
+| Context (tokens) | 1,048,576 |
+| Vocabulary | 154,880 (~155k) |
+| License | MIT License |
+| Model release date | 2026-08-26 |
+| Decoder type | Sparse hybrid |
+| Attention | 3:1 Kimi Delta Attention (Q/K L2 normalization) and MLA with DeepSeek Sparse Attention |
+| Layer mix | 34 KDA + 11 MLA/DSA + 1 MTP layer |
+| KV cache / token (bf16) | 11.6875 KiB · Very low |
+| Key detail | Mixes 34 Kimi Delta Attention layers with 11 MLA/DSA layers and routes residuals through four mHC streams. |
+
+## Training and benchmarks
+
+| Field | Value |
+|---|---|
+| Pretraining data | 30T-token multimodal corpus Reported corpus size for a newly trained base; a separate tokens-seen total is not given. ([GLM-5.3 Flash release](https://z.ai/blog/glm-5.3-flash)) |
+| Post-training methods | RL The release describes frontend-coding RL with environment feedback; other alignment stages are not itemized. ([GLM-5.3 Flash release](https://z.ai/blog/glm-5.3-flash)) |
+| AA Intelligence Index v5.1 | Total score 25.9 Knowledge Work 45.3 Coding 23.5 Science 3.5 General 30.9 |
+| AA Intelligence Index v5.0.2 | Total score 27.7 Knowledge Work 43.6 Coding 23.5 Science 12.7 General 30.9 |
+| AA Intelligence Index v4.3.2 | Total score 41.8 General 39.7 Scientific 27.6 Coding 42.2 Agents 53.0 |
+
+## Related concepts
+
+[RMSNorm](https://sebastianraschka.com/llms-from-scratch/ch04/09_rmsnorm/) · [Hybrid Attention](https://sebastianraschka.com/llm-architecture-gallery/hybrid-attention/) · [ShortConv](https://sebastianraschka.com/llm-architecture-gallery/shortconv/) · [MLA](https://sebastianraschka.com/llm-architecture-gallery/mla/) · [DSA](https://sebastianraschka.com/llm-architecture-gallery/deepseek-sparse-attention/) · [NoPE](https://sebastianraschka.com/llm-architecture-gallery/nope/) · [mHC](https://sebastianraschka.com/llm-architecture-gallery/mhc/) · [MoE](https://sebastianraschka.com/llm-architecture-gallery/moe/) · [MTP](https://sebastianraschka.com/llm-architecture-gallery/mtp/)
+
+## Further reading and tools
+
+- [Model configuration](https://huggingface.co/zai-org/GLM-5.3-Flash/blob/main/config.json)
+- [Technical report](https://arxiv.org/pdf/2602.15763)
+- [Model license](https://huggingface.co/zai-org/GLM-5.3-Flash/blob/main/LICENSE)
+- [Estimate memory for GLM-5.3-Flash](https://sebastianraschka.com/llm-architecture-gallery/memory-calculator/?model=glm-5-3-flash)
+
+---
+Source: [GLM-5.3-Flash (320B) fact sheet](https://sebastianraschka.com/llm-architecture-gallery/models/glm-5-3-flash/) in Sebastian Raschka's [LLM Architecture Gallery](https://sebastianraschka.com/llm-architecture-gallery/).

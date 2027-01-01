@@ -1,0 +1,44 @@
+{
+  "name": "GLM-4.5-Air (106B)",
+  "slug": "glm-4-5-air",
+  "date": "2025-07-28",
+  "company": "Z.ai",
+  "decoder": "Sparse MoE",
+  "scale": "106B total, 12B active (11.3% active)",
+  "summary": "Compact GLM-4.5 companion that keeps the same agent-oriented sparse MoE recipe at a smaller serving footprint.",
+  "image": "https://sebastianraschka.com/llm-architecture-gallery/images/architectures/glm-4-5-air.webp",
+  "fact_sheet": "https://sebastianraschka.com/llm-architecture-gallery/models/glm-4-5-air/",
+  "order": 22,
+  "facts": {
+    "Architecture and specifications": {
+      "Scale": "106B total, 12B active (11.3% active)",
+      "Context (tokens)": "131,072",
+      "License": "MIT License",
+      "Model release date": "2025-07-28",
+      "Decoder type": "Sparse MoE",
+      "Attention": "GQA",
+      "Layer mix": "46 GQA",
+      "KV cache / token (bf16)": "184 KiB · High",
+      "Key detail": "Shrinks the GLM-4.5 layout to 46 layers, keeps the dense warmup, and inherits the MTP training recipe."
+    },
+    "Training and benchmarks": {
+      "Pretraining data": "Not disclosed The report gives 23T tokens for GLM-4.5 but does not separately establish Air's budget.",
+      "Post-training methods": "SFT, RLVR, RLHF, RLAIF, Distillation The series recipe combines SFT, expert RL with rule-based, human, and AI feedback, and expert distillation.",
+      "AA Intelligence Index v4.3.2": "Total score 11.1 General N/A Scientific 3.5 Coding N/A Agents N/A"
+    },
+    "Further reading and tools": {}
+  },
+  "related_concepts": [
+    "RMSNorm",
+    "GQA",
+    "MoE",
+    "MTP",
+    "RoPE"
+  ],
+  "links": {
+    "Model configuration": "https://huggingface.co/zai-org/GLM-4.5-Air/blob/main/config.json",
+    "Technical report": "https://arxiv.org/pdf/2508.06471",
+    "Model license": "https://huggingface.co/zai-org/GLM-4.5-Air/blob/main/README.md",
+    "Estimate memory for GLM-4.5-Air": "https://sebastianraschka.com/llm-architecture-gallery/memory-calculator/?model=glm-4-5-air"
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "name": "MiniMax-M2.5 (230B)",
+  "slug": "minimax-m2-5-230b",
+  "date": "2026-02-12",
+  "company": "MiniMax",
+  "decoder": "Sparse MoE",
+  "scale": "230B total, 10B active (4.3% active)",
+  "summary": "Popular 230B coder that opts for a classic architecture instead of the newer hybrid-attention ideas.",
+  "image": "https://sebastianraschka.com/llm-architecture-gallery/images/architectures/minimax-m2-5-230b.webp",
+  "fact_sheet": "https://sebastianraschka.com/llm-architecture-gallery/models/minimax-m2-5-230b/",
+  "order": 46,
+  "facts": {
+    "Architecture and specifications": {
+      "Scale": "230B total, 10B active (4.3% active)",
+      "Context (tokens)": "196,608",
+      "License": "Modified MIT License",
+      "Model release date": "2026-02-12",
+      "Decoder type": "Sparse MoE",
+      "Attention": "GQA with QK-Norm",
+      "Layer mix": "62 GQA",
+      "KV cache / token (bf16)": "248 KiB · High",
+      "Key detail": "The full-attention backbone uses 10B active parameters per token. The configuration lists three MTP modules, and the released checkpoint omits their weights."
+    },
+    "Training and benchmarks": {
+      "Pretraining data": "29.2T tokens (M2-series base) The series report gives 19.9T tokens in the constant phase and 9.3T in decay and context extension. It does not separate pretraining budgets by M2-series checkpoint.",
+      "Post-training methods": "SFT, RLVR The M2-series recipe uses SFT and mixed-domain RL with executable task rewards, plus process and completion-time rewards. The recipe evolves across M2, M2.5, and M2.7.",
+      "AA Intelligence Index v4.3.2": "Total score 22.8 General N/A Scientific 10.8 Coding N/A Agents N/A"
+    },
+    "Further reading and tools": {}
+  },
+  "related_concepts": [
+    "RMSNorm",
+    "QK-Norm",
+    "GQA",
+    "SWA",
+    "MoE",
+    "RoPE"
+  ],
+  "links": {
+    "Architecture source": "https://magazine.sebastianraschka.com/p/a-dream-of-spring-for-open-weight#%C2%A76-minimax-m25-a-strong-coder-with-only-230b-parameters",
+    "Model configuration": "https://huggingface.co/MiniMaxAI/MiniMax-M2.5/blob/main/config.json",
+    "Technical report": "https://arxiv.org/abs/2605.26494",
+    "Model license": "https://huggingface.co/MiniMaxAI/MiniMax-M2.5/blob/main/README.md",
+    "Estimate memory for MiniMax M2.5 230B": "https://sebastianraschka.com/llm-architecture-gallery/memory-calculator/?model=minimax-m2-5-230b"
+  }
+}

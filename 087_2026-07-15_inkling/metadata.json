@@ -1,0 +1,49 @@
+{
+  "name": "Inkling (975B)",
+  "slug": "inkling",
+  "date": "2026-07-15",
+  "company": "Thinking Machines Lab",
+  "decoder": "Sparse MoE",
+  "scale": "975B total, 41B active (4.2% active)",
+  "summary": "Thinking Machines Lab's native multimodal model combines a 66-layer sparse MoE decoder with a 5:1 mix of local and global GQA.",
+  "image": "https://sebastianraschka.com/llm-architecture-gallery/images/architectures/inkling.webp",
+  "fact_sheet": "https://sebastianraschka.com/llm-architecture-gallery/models/inkling/",
+  "order": 87,
+  "facts": {
+    "Architecture and specifications": {
+      "Scale": "975B total, 41B active (4.2% active)",
+      "Context (tokens)": "1,048,576",
+      "Vocabulary": "200,058 (~200k)",
+      "License": "Apache License 2.0",
+      "Model release date": "2026-07-15",
+      "Decoder type": "Sparse MoE",
+      "Attention": "GQA with QK-Norm and learned relative-position bias in a 5:1 sliding-window/global pattern",
+      "Layer mix": "55 sliding-window + 11 global GQA",
+      "KV cache / token (bf16)": "484 KiB · Very high",
+      "Key detail": "Uses learned relative-position bias instead of RoPE and adds four short convolutions to each decoder layer. Thinking Machines also released eight MTP layers."
+    },
+    "Training and benchmarks": {
+      "Pretraining data": "45T tokens Multimodal pretraining on text, images, audio, and video.",
+      "Post-training methods": "SFT, RL Synthetic-data SFT bootstrap followed by large-scale asynchronous RL across multiple domains.",
+      "AA Intelligence Index v5.1": "Total score N/A Knowledge Work N/A Coding 3.0 Science N/A General 26.5",
+      "AA Intelligence Index v5.0.2": "Total score 12.5 Knowledge Work 13.6 Coding 3.0 Science 7.2 General 26.5",
+      "AA Intelligence Index v4.3.2": "Total score 25.0 General 36.4 Scientific 18.7 Coding 24.0 Agents 18.7"
+    },
+    "Further reading and tools": {}
+  },
+  "related_concepts": [
+    "RMSNorm",
+    "QK-Norm",
+    "GQA",
+    "SWA",
+    "ShortConv",
+    "MoE",
+    "MTP"
+  ],
+  "links": {
+    "Model configuration": "https://huggingface.co/thinkingmachines/Inkling/blob/main/config.json",
+    "Technical report": "https://thinkingmachines.ai/news/introducing-inkling/",
+    "Model license": "https://www.apache.org/licenses/LICENSE-2.0",
+    "Estimate memory for Inkling": "https://sebastianraschka.com/llm-architecture-gallery/memory-calculator/?model=inkling"
+  }
+}

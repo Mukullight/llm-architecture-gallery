@@ -1,0 +1,51 @@
+{
+  "name": "Marin Mochi (535B-A23B)",
+  "slug": "marin-mochi-535b-a23b",
+  "date": "2026-11-17",
+  "company": "Open Athena",
+  "decoder": "Sparse MoE",
+  "scale": "535.48B total, 22.76B active non-embedding (4.3% active)",
+  "summary": "Marin's base model combines latent MoE with gated grouped-query attention. Every fourth layer attends to the full context. The other layers use a 2,048-token window.",
+  "image": "https://sebastianraschka.com/llm-architecture-gallery/images/architectures/marin-mochi-535b-a23b.webp",
+  "fact_sheet": "https://sebastianraschka.com/llm-architecture-gallery/models/marin-mochi-535b-a23b/",
+  "order": 130,
+  "facts": {
+    "Architecture and specifications": {
+      "Scale": "535.48B total, 22.76B active non-embedding (4.3% active)",
+      "Context (tokens)": "262,144",
+      "Vocabulary": "128,256 (~128k)",
+      "License": "OpenMDW 1.1",
+      "Model release date": "2026-11-17",
+      "Decoder type": "Sparse MoE",
+      "Attention": "Gated GQA with exclusive self-attention (XSA). Local layers apply RoPE to half of each head, and global layers use NoPE.",
+      "Layer mix": "36 sliding-window + 12 global GQA",
+      "KV cache / token (bf16)": "252 KiB · High",
+      "Key detail": "Each token uses 8 of 384 routed SwiGLU experts at half width (3,072 dimensions) and 2 shared experts at full width (6,144). Kernel-4 short convolutions act on the keys, the attention output, and the MoE output."
+    },
+    "Training and benchmarks": {
+      "Pretraining data": "18.2T tokens The pretraining run extended context from 4k to 16k, then 65k and 262k tokens. The final checkpoint is step 393,491.",
+      "Post-training methods": "None (base model) All 57 released checkpoints are base models from the pretraining run."
+    },
+    "Further reading and tools": {}
+  },
+  "related_concepts": [
+    "RMSNorm",
+    "MoE",
+    "LatentMoE",
+    "GQA",
+    "SWA",
+    "Gated Attention",
+    "ShortConv",
+    "QK-Norm",
+    "RoPE",
+    "NoPE",
+    "SiLU"
+  ],
+  "links": {
+    "Architecture source": "https://marin.community/blog/2026/11/09/marin-535b-architecture/#architecture",
+    "Model configuration": "https://huggingface.co/open-athena/Marin-Mochi-535B-A23B/blob/main/config.json",
+    "Technical report": "https://marin.community/blog/2026/11/09/marin-535b-architecture/",
+    "Model license": "https://huggingface.co/open-athena/Marin-Mochi-535B-A23B/blob/main/LICENSE",
+    "Estimate memory for Marin Mochi 535B-A23B": "https://sebastianraschka.com/llm-architecture-gallery/memory-calculator/?model=marin-mochi-535b-a23b"
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "name": "DeepSeek V3 (671B)",
+  "slug": "deepseek-v3",
+  "date": "2024-12-26",
+  "company": "DeepSeek",
+  "decoder": "Sparse MoE",
+  "scale": "671B total, 37B active (5.5% active)",
+  "summary": "DeepSeek's flagship template kicked off the recent wave of large open MoE models.",
+  "image": "https://sebastianraschka.com/llm-architecture-gallery/images/architectures/deepseek-v3-671b.webp",
+  "fact_sheet": "https://sebastianraschka.com/llm-architecture-gallery/models/deepseek-v3/",
+  "order": 7,
+  "facts": {
+    "Architecture and specifications": {
+      "Scale": "671B total, 37B active (5.5% active)",
+      "Context (tokens)": "128,000",
+      "License": "DeepSeek License Agreement v1.0",
+      "Model release date": "2024-12-26",
+      "Decoder type": "Sparse MoE",
+      "Attention": "MLA",
+      "Layer mix": "61 MLA",
+      "KV cache / token (bf16)": "68.625 KiB · Low",
+      "Key detail": "Uses a dense prefix, shared expert, and MTP-1 objective to keep a very large model practical."
+    },
+    "Training and benchmarks": {
+      "Pretraining data": "14.8T tokens Base pretraining budget, before post-training.",
+      "Post-training methods": "SFT, RLVR, RL, Distillation SFT includes R1-generated reasoning data. GRPO combines rule-based math/code rewards with learned reward models.",
+      "AA Intelligence Index v5.0.2": "Total score N/A Knowledge Work 0.3 Coding N/A Science N/A General N/A",
+      "AA Intelligence Index v4.3.2": "Total score 8.5 General 15.3 Scientific 1.5 Coding 17.9 Agents 0.1"
+    },
+    "Further reading and tools": {}
+  },
+  "related_concepts": [
+    "RMSNorm",
+    "MLA",
+    "MoE",
+    "MTP",
+    "RoPE"
+  ],
+  "links": {
+    "Architecture source": "https://magazine.sebastianraschka.com/p/the-big-llm-architecture-comparison#%C2%A75-llama-4",
+    "Model configuration": "https://huggingface.co/deepseek-ai/DeepSeek-V3/blob/main/config.json",
+    "Technical report": "https://arxiv.org/pdf/2412.19437",
+    "Model license": "https://huggingface.co/deepseek-ai/DeepSeek-V3/blame/main/LICENSE-MODEL",
+    "Estimate memory for DeepSeek V3": "https://sebastianraschka.com/llm-architecture-gallery/memory-calculator/?model=deepseek-v3"
+  }
+}

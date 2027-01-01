@@ -1,0 +1,46 @@
+{
+  "name": "Sage-NCP-Preview (9B)",
+  "slug": "sage-ncp-preview-9b",
+  "date": "2026-12-22",
+  "company": "Shanghai AI Laboratory",
+  "decoder": "Dense hybrid",
+  "scale": "8.9B total",
+  "summary": "InternLM's Sage-NCP-Preview-9B is a text-only LLM. In addition to the next token, it predicts a vector representing the next four tokens. The authors call this second task Next Concept Prediction (NCP).",
+  "image": "https://sebastianraschka.com/llm-architecture-gallery/images/architectures/sage-ncp-preview-9b.webp",
+  "fact_sheet": "https://sebastianraschka.com/llm-architecture-gallery/models/sage-ncp-preview-9b/",
+  "order": 149,
+  "facts": {
+    "Architecture and specifications": {
+      "Scale": "8.9B total",
+      "Context (tokens)": "262,144 (Instruct, Agent, and Blender), 8,192 (Base)",
+      "Vocabulary": "248,320",
+      "License": "Apache License 2.0",
+      "Model release date": "2026-12-22",
+      "Decoder type": "Dense hybrid",
+      "Attention": "Three Gated DeltaNet layers followed by one multi-head latent attention (MLA) layer",
+      "Layer mix": "24 Gated DeltaNet + 8 MLA across an 8-layer token encoder, a 16-layer concept predictor, and an 8-layer token decoder",
+      "KV cache / token (bf16)": "5.625 KiB (compact MLA cache, averaged over four tokens) · Very low",
+      "Key detail": "The encoder averages the hidden states of tokens 1–4 into one vector. The predictor uses it to estimate the vector for tokens 5–8. This prediction guides the decoder as it generates tokens 5–8 one at a time.",
+      "Implementation note": "The predictor processes only 1,024 positions for a 4,096-token input. The encoder and decoder still process all 4,096 positions. The diagram omits the learned residual connections within and across the three stages."
+    },
+    "Training and benchmarks": {
+      "Pretraining data": "20T tokens InternLM pretrained Sage on English and Chinese text, code, scientific documents, and patents. After pretraining, the team increased the share of code, math, and science questions and averaged three mid-training checkpoints to obtain Base.",
+      "Post-training methods": "SFT For Instruct, the team merged four supervised fine-tuning checkpoints trained from Base-Agentic. Two runs focused on math and instruction following, and two covered general tasks."
+    },
+    "Further reading and tools": {}
+  },
+  "related_concepts": [
+    "RMSNorm",
+    "Hybrid Attention",
+    "MLA",
+    "QK-Norm",
+    "RoPE",
+    "ShortConv",
+    "SiLU"
+  ],
+  "links": {
+    "Model configuration": "https://huggingface.co/internlm/Sage-NCP-Preview-9B-Base/blob/main/config.json",
+    "Model license": "https://huggingface.co/internlm/Sage-NCP-Preview-9B-Base/blob/main/LICENSE",
+    "Estimate memory for Sage-NCP-Preview 9B": "https://sebastianraschka.com/llm-architecture-gallery/memory-calculator/?model=sage-ncp-preview-9b"
+  }
+}

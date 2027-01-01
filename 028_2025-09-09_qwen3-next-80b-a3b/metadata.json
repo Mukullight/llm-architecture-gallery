@@ -1,0 +1,46 @@
+{
+  "name": "Qwen3 Next (80B-A3B)",
+  "slug": "qwen3-next-80b-a3b",
+  "date": "2025-09-09",
+  "company": "Alibaba Cloud",
+  "decoder": "Sparse hybrid",
+  "scale": "80B total, 3B active (3.8% active)",
+  "summary": "Efficiency-focused Qwen refresh that swaps standard attention for a DeltaNet-attention hybrid.",
+  "image": "https://sebastianraschka.com/llm-architecture-gallery/images/architectures/qwen3-next-80b-a3b.webp",
+  "fact_sheet": "https://sebastianraschka.com/llm-architecture-gallery/models/qwen3-next-80b-a3b/",
+  "order": 28,
+  "facts": {
+    "Architecture and specifications": {
+      "Scale": "80B total, 3B active (3.8% active)",
+      "Context (tokens)": "262,144 native (1,010,000 with YaRN)",
+      "License": "Apache License 2.0",
+      "Model release date": "2025-09-09",
+      "Decoder type": "Sparse hybrid",
+      "Attention": "3:1 Gated DeltaNet and gated attention with GQA",
+      "Layer mix": "12 gated attention + 36 DeltaNet",
+      "KV cache / token (bf16)": "24 KiB · Very low",
+      "Key detail": "Adds many more experts, a shared expert, native 262k context, and MTP for speculative decoding."
+    },
+    "Training and benchmarks": {
+      "Pretraining data": "15T tokens Base pretraining count reported for Qwen3-Next-80B-A3B.",
+      "Post-training methods": "RL The release describes RL for the Instruct and Thinking variants without detailing the full recipe.",
+      "AA Intelligence Index v4.3.2": "Total score 9.6 General N/A Scientific 3.8 Coding N/A Agents N/A"
+    },
+    "Further reading and tools": {}
+  },
+  "related_concepts": [
+    "RMSNorm",
+    "MoE",
+    "GQA",
+    "Gated Attention",
+    "Hybrid Attention",
+    "MTP",
+    "RoPE"
+  ],
+  "links": {
+    "Architecture source": "https://magazine.sebastianraschka.com/p/the-big-llm-architecture-comparison#%C2%A7121-expert-size-and-number",
+    "Model configuration": "https://huggingface.co/Qwen/Qwen3-Next-80B-A3B-Instruct/blob/main/config.json",
+    "Model license": "https://huggingface.co/Qwen/Qwen3-Next-80B-A3B-Instruct/blob/main/LICENSE",
+    "Estimate memory for Qwen3 Next 80B-A3B": "https://sebastianraschka.com/llm-architecture-gallery/memory-calculator/?model=qwen3-next-80b-a3b"
+  }
+}

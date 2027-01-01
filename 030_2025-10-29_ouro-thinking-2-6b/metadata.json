@@ -1,0 +1,44 @@
+{
+  "name": "Ouro-Thinking (2.6B)",
+  "slug": "ouro-thinking-2-6b",
+  "date": "2025-10-29",
+  "company": "ByteDance",
+  "decoder": "Dense",
+  "scale": "2.6B parameters",
+  "summary": "ByteDance's dense LoopLM reuses one 48-layer MHA stack across four recurrent passes and trains an exit gate over the intermediate representations.",
+  "image": "https://sebastianraschka.com/llm-architecture-gallery/images/architectures/ouro-2-6b.webp",
+  "fact_sheet": "https://sebastianraschka.com/llm-architecture-gallery/models/ouro-thinking-2-6b/",
+  "order": 30,
+  "facts": {
+    "Architecture and specifications": {
+      "Scale": "2.6B parameters",
+      "Context (tokens)": "65,536",
+      "Vocabulary": "49,152 (~49k)",
+      "License": "Apache License 2.0",
+      "Model release date": "2025-10-29",
+      "Decoder type": "Dense",
+      "Attention": "MHA with RoPE",
+      "Layer mix": "48 shared MHA layers × 4 passes",
+      "KV cache / token (bf16)": "1.5 MiB · Very high",
+      "Key detail": "Reuses the same 48-layer MHA stack across four passes, yielding 192 block applications, with sandwich RMSNorm and a learned exit gate."
+    },
+    "Training and benchmarks": {
+      "Pretraining data": "≈7.7T tokens The report's rounded total covers initial pretraining, continued training, context extension, and mid-training before reasoning SFT.",
+      "Post-training methods": "SFT Reasoning SFT on approximately 8.3M examples produces the Thinking release. Separate exploratory RLVR runs did not outperform the final SFT checkpoint."
+    },
+    "Further reading and tools": {}
+  },
+  "related_concepts": [
+    "RMSNorm",
+    "Looped Transformer",
+    "MHA",
+    "RoPE",
+    "SiLU"
+  ],
+  "links": {
+    "Model configuration": "https://huggingface.co/ByteDance/Ouro-2.6B-Thinking/blob/main/config.json",
+    "Technical report": "https://arxiv.org/abs/2510.25741",
+    "Model license": "https://huggingface.co/ByteDance/Ouro-2.6B-Thinking/blob/main/README.md#license",
+    "Estimate memory for Ouro-Thinking 2.6B": "https://sebastianraschka.com/llm-architecture-gallery/memory-calculator/?model=ouro-thinking-2-6b"
+  }
+}

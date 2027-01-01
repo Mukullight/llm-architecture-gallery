@@ -1,0 +1,51 @@
+{
+  "name": "Kimi K3.1 Pro (2.8T)",
+  "slug": "kimi-k3-1-pro",
+  "date": "2026-11-04",
+  "company": "Moonshot AI",
+  "decoder": "Sparse hybrid",
+  "scale": "2.8T total, 104B active (3.7% active)",
+  "summary": "Post-trained from Kimi K3, with its 24 Gated MLA layers converted to Gated DeepSeek Sparse Attention. The figure shows the text backbone of this native multimodal model.",
+  "image": "https://sebastianraschka.com/llm-architecture-gallery/images/architectures/kimi-k3-1-pro.webp",
+  "fact_sheet": "https://sebastianraschka.com/llm-architecture-gallery/models/kimi-k3-1-pro/",
+  "order": 124,
+  "facts": {
+    "Architecture and specifications": {
+      "Scale": "2.8T total, 104B active (3.7% active)",
+      "Context (tokens)": "1,048,576",
+      "Vocabulary": "163,840 (~160k)",
+      "License": "Kimi K3.1 Pro License",
+      "Model release date": "2026-11-04",
+      "Decoder type": "Sparse hybrid",
+      "Attention": "Kimi Delta Attention and Gated MLA with DeepSeek Sparse Attention and NoPE",
+      "Layer mix": "69 KDA + 24 Gated DSA",
+      "KV cache / token (bf16)": "33 KiB · Low",
+      "Key detail": "Keeps eight Block Attention Residual groups and Stable LatentMoE with 16 of 896 routed experts plus two shared experts per token. The DSA indexer selects up to 2,048 tokens using 32 heads of 128 dimensions."
+    },
+    "Training and benchmarks": {
+      "Pretraining data": "Not disclosed Derived from Kimi K3; the release card does not disclose a pretraining-token total for K3.1 Pro.",
+      "Post-training methods": "RL The K3.1 Pro update is post-trained from K3 using large-scale joint RL across hundreds of domains. The card does not specify the reward types.",
+      "AA Intelligence Index v5.1": "Total score 43.1 Knowledge Work 59.6 Coding 42.5 Science 22.6 General 47.0",
+      "AA Intelligence Index v5.0.2": "Total score 46.6 Knowledge Work 56.1 Coding 42.5 Science 40.4 General 47.0"
+    },
+    "Further reading and tools": {}
+  },
+  "related_concepts": [
+    "RMSNorm",
+    "NoPE",
+    "MLA",
+    "DSA",
+    "Gated Attention",
+    "Hybrid Attention",
+    "ShortConv",
+    "Attention Residuals",
+    "LatentMoE",
+    "MoE"
+  ],
+  "links": {
+    "Architecture source": "https://www.kimi.ai/blog/kimi-k3-1-pro",
+    "Model configuration": "https://huggingface.co/moonshotai/Kimi-K3.1-Pro/blob/main/config.json",
+    "Model license": "https://huggingface.co/moonshotai/Kimi-K3.1-Pro/blob/main/LICENSE",
+    "Estimate memory for Kimi K3.1 Pro": "https://sebastianraschka.com/llm-architecture-gallery/memory-calculator/?model=kimi-k3-1-pro"
+  }
+}

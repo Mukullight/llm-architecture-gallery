@@ -1,0 +1,42 @@
+{
+  "name": "Grok 2.5 (270B)",
+  "slug": "grok-2-5-270b",
+  "date": "2025-08-22",
+  "company": "xAI",
+  "decoder": "Sparse MoE",
+  "scale": "270B total, 115B active (42.6% active)",
+  "summary": "Grok 2.5 runs one shared feed-forward network and two of its eight routed experts for each token. Its estimated 115B active parameters include the input embedding and output matrices.",
+  "image": "https://sebastianraschka.com/llm-architecture-gallery/images/architectures/grok-2-5-270b.webp",
+  "fact_sheet": "https://sebastianraschka.com/llm-architecture-gallery/models/grok-2-5-270b/",
+  "order": 27,
+  "facts": {
+    "Architecture and specifications": {
+      "Scale": "270B total, 115B active (42.6% active)",
+      "Context (tokens)": "131,072",
+      "License": "Grok 2 Community License Agreement",
+      "Model release date": "2025-08-22",
+      "Decoder type": "Sparse MoE",
+      "Attention": "GQA",
+      "Layer mix": "64 GQA",
+      "KV cache / token (bf16)": "256 KiB · High",
+      "Key detail": "Both the shared feed-forward network and the routed experts use gated GELU (GEGLU). Each block adds the shared output to the weighted expert output and divides the sum by √2."
+    },
+    "Training and benchmarks": {
+      "Pretraining data": "Not disclosed The released Grok 2 checkpoint does not publish its training-data size.",
+      "Post-training methods": "Not disclosed The release is post-trained, but its model card does not specify SFT, DPO, or reward methods."
+    },
+    "Further reading and tools": {}
+  },
+  "related_concepts": [
+    "RMSNorm",
+    "GQA",
+    "MoE",
+    "RoPE"
+  ],
+  "links": {
+    "Architecture source": "https://magazine.sebastianraschka.com/p/the-big-llm-architecture-comparison#%C2%A710-grok-25",
+    "Model configuration": "https://huggingface.co/xai-org/grok-2/blob/main/config.json",
+    "Model license": "https://huggingface.co/xai-org/grok-2/blob/main/README.md",
+    "Estimate memory for Grok 2.5 270B": "https://sebastianraschka.com/llm-architecture-gallery/memory-calculator/?model=grok-2-5-270b"
+  }
+}

@@ -1,0 +1,45 @@
+{
+  "name": "Qwen3 (8B)",
+  "slug": "qwen3-8b",
+  "date": "2025-04-28",
+  "company": "Alibaba Cloud",
+  "decoder": "Dense",
+  "scale": "8B parameters",
+  "summary": "Dense Qwen3 baseline used here to show how little OLMo 3 changed the overall decoder recipe.",
+  "image": "https://sebastianraschka.com/llm-architecture-gallery/images/architectures/qwen3-8b.webp",
+  "fact_sheet": "https://sebastianraschka.com/llm-architecture-gallery/models/qwen3-8b/",
+  "order": 18,
+  "facts": {
+    "Architecture and specifications": {
+      "Scale": "8B parameters",
+      "Context (tokens)": "32,768 native (131,072 with YaRN)",
+      "License": "Apache License 2.0",
+      "Model release date": "2025-04-28",
+      "Decoder type": "Dense",
+      "Attention": "GQA with QK-Norm",
+      "Layer mix": "36 GQA",
+      "KV cache / token (bf16)": "144 KiB · Moderate",
+      "Key detail": "Reference Qwen3 dense stack with QK-Norm and 8 KV heads."
+    },
+    "Training and benchmarks": {
+      "Pretraining data": "~36T tokens Reported Qwen3 pretraining budget.",
+      "Post-training methods": "SFT, Distillation The 8B model uses off-policy response distillation followed by on-policy teacher-logit alignment.",
+      "AA Intelligence Index v4.3.2": "Total score 6.0 General N/A Scientific 1.0 Coding N/A Agents N/A"
+    },
+    "Further reading and tools": {}
+  },
+  "related_concepts": [
+    "RMSNorm",
+    "QK-Norm",
+    "GQA",
+    "RoPE"
+  ],
+  "links": {
+    "Architecture source": "https://magazine.sebastianraschka.com/p/the-big-llm-architecture-comparison#%C2%A715-olmo-3-thinking",
+    "Model configuration": "https://huggingface.co/Qwen/Qwen3-8B/blob/main/config.json",
+    "Technical report": "https://arxiv.org/pdf/2505.09388",
+    "From-scratch implementation": "https://github.com/rasbt/LLMs-from-scratch/tree/main/ch05/11_qwen3",
+    "Model license": "https://huggingface.co/Qwen/Qwen3-8B/blob/main/LICENSE",
+    "Estimate memory for Qwen3 8B": "https://sebastianraschka.com/llm-architecture-gallery/memory-calculator/?model=qwen3-8b"
+  }
+}

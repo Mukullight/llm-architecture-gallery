@@ -1,0 +1,41 @@
+{
+  "name": "Llama 3.2 (3B)",
+  "slug": "llama-3-2-3b",
+  "date": "2024-09-25",
+  "company": "Meta",
+  "decoder": "Dense",
+  "scale": "3B parameters",
+  "summary": "Small Llama baseline used to show how closely Nanbeige follows the mainstream compact decoder recipe.",
+  "image": "https://sebastianraschka.com/llm-architecture-gallery/images/architectures/llama-3-2-3b.webp",
+  "fact_sheet": "https://sebastianraschka.com/llm-architecture-gallery/models/llama-3-2-3b/",
+  "order": 4,
+  "facts": {
+    "Architecture and specifications": {
+      "Scale": "3B parameters",
+      "Context (tokens)": "131,072",
+      "License": "Llama 3.2 Community License Agreement",
+      "Model release date": "2024-09-25",
+      "Decoder type": "Dense",
+      "Attention": "GQA",
+      "Layer mix": "28 GQA",
+      "KV cache / token (bf16)": "112 KiB · Moderate",
+      "Key detail": "Reference small-model Llama architecture with tied embeddings."
+    },
+    "Training and benchmarks": {
+      "Pretraining data": "Up to 9T tokens Pretraining-only figure reported for the 1B and 3B models. Pruning and teacher-logit distillation are part of their pretraining.",
+      "Post-training methods": "SFT, DPO The Instruct variant uses repeated SFT, rejection sampling, and DPO. These alignment stages apply to the instruct counterpart of the gallery's base configuration.",
+      "AA Intelligence Index v4.3.2": "Total score 5.7"
+    },
+    "Further reading and tools": {}
+  },
+  "related_concepts": [
+    "RMSNorm",
+    "GQA",
+    "RoPE"
+  ],
+  "links": {
+    "Architecture source": "https://magazine.sebastianraschka.com/p/a-dream-of-spring-for-open-weight#%C2%A77-nanbeige-41-3b-a-strong-llama-3-successor",
+    "Model license": "https://huggingface.co/meta-llama/Llama-3.2-3B/blob/main/LICENSE.txt",
+    "Estimate memory for Llama 3.2 3B": "https://sebastianraschka.com/llm-architecture-gallery/memory-calculator/?model=llama-3-2-3b"
+  }
+}
