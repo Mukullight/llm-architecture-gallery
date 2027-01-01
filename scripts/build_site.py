@@ -2,8 +2,8 @@
 
     python3 scripts/build_site.py [out-dir]      (default: _site)
 
-index.html shows 2024, 2025 and 2026 as month calendars, with 2019 in its own
-block. Each day that had a release links to that architecture's page (a day
+index.html shows 2024, 2025 and 2026 as month calendars (only months that had a
+release), with 2019 in its own block. Each day that had a release links to that architecture's page (a day
 with several releases opens a small list). Every architecture page renders the
 folder's README.md in the browser: marked for Markdown, KaTeX for the math
 overview section only, so dollar amounts elsewhere in the text stay plain.
@@ -171,7 +171,9 @@ const cal=document.getElementById("cal");
 const early=[...new Set(DATA.filter(d=>+d.date.slice(0,4)<YEARS[0]).map(d=>d.date.slice(0,4)))];
 early.forEach(y=>{{const ms=[...new Set(DATA.filter(d=>d.date.startsWith(y)).map(d=>+d.date.slice(5,7)-1))];
   const s=yearSection(+y,ms,y);s.querySelector(".months").classList.add("solo");cal.appendChild(s)}});
-YEARS.forEach(y=>cal.appendChild(yearSection(y,[...Array(12).keys()])));
+// Only months that had at least one release.
+const monthsWith=y=>[...Array(12).keys()].filter(m=>DATA.some(d=>d.date.startsWith(`${{y}}-${{pad(m+1)}}-`)));
+YEARS.forEach(y=>{{const ms=monthsWith(y);if(ms.length)cal.appendChild(yearSection(y,ms))}});
 const themeBtn=document.getElementById("theme"),mq=matchMedia("(prefers-color-scheme: dark)");
 const curTheme=()=>document.documentElement.dataset.theme||(mq.matches?"dark":"light");
 function paintBtn(){{const d=curTheme()==="dark";themeBtn.textContent=d?"☀":"☾";
