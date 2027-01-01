@@ -120,6 +120,8 @@ article h1{font-size:30px;letter-spacing:-.01em;margin:6px 0 8px}
 article h2{margin-top:34px;padding-bottom:6px;border-bottom:1px solid var(--line)}
 article h3{margin-top:26px}
 article code{background:var(--card);border:1px solid var(--line);border-radius:4px;padding:0 4px;font-size:90%}
+article pre{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 14px;overflow-x:auto;line-height:1.45}
+article pre code{background:none;border:0;padding:0;font-size:13px;white-space:pre}
 .katex-display{overflow-x:auto;overflow-y:hidden;padding:4px 0}
 .flow{overflow-x:auto;margin:14px 0;padding:14px;border:1px solid var(--line);border-radius:10px;background:var(--card);text-align:center}
 .flow svg{max-width:100%;height:auto}

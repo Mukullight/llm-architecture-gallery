@@ -78,82 +78,290 @@ flowchart TB
 
 ### Step-by-step walkthrough: one sentence through Tiny Aya (3.35B)
 
-This section follows the sentence *The cat sat on the mat* through Tiny Aya (3.35B), one operation at a time. The sizes are this model's own, read from its diagram. The small vectors in the examples are made-up toy numbers, kept to 4 dimensions so every step can be checked by hand.
+This walkthrough follows *The cat sat on the mat* through Tiny Aya (3.35B) from raw text to a next-token probability, one operation at a time. Each step gives the algorithm, the tensor shape after every operation (with this model's real sizes), a short PyTorch snippet that does the same thing, and a small worked example. The toy vectors are made up and kept to 4 numbers so you can check them by hand; every size and count is this model's own.
 
-#### Step 1. Tokenize the text
+**Dimensions used below**
+| Symbol | Meaning | Value in Tiny Aya (3.35B) |
+|---|---|---|
+| $B$ | batch size (sentences processed together) | 1 |
+| $T$ | sequence length in tokens | 6 |
+| $d_{\text{model}}$ | model width: length of every token vector in the residual stream | 2,048 |
+| $L$ | number of decoder layers | 36 |
+| $\lvert V\rvert$ | vocabulary size | ≈ 262k |
+| $n_h$ | query heads per attention layer | 16 |
+| $n_{kv}$ | key/value heads per attention layer | 4 |
+| $d_h$ | width of one attention head | 128 (assumed $d_{\text{model}}/n_h$; the diagram does not give it) |
+| $d_{ff}$ | hidden width of the dense feed-forward network | 11,008 |
 
-The model never sees letters. A tokenizer first turns the text into UTF-8 bytes, then cuts it into subword pieces using merge rules learned once, before training (byte-pair encoding, BPE). BPE starts from single bytes and repeatedly glues together the pair that was most frequent in the tokenizer's training text. For example, if it learned the merges `c`+`a` → `ca` and then `ca`+`t` → `cat`, the three bytes of *cat* become one piece. The leading space is usually part of the piece (written ␣ here).
+#### Step 1. Tokenize the text (byte-pair encoding)
 
-Tiny Aya (3.35B) uses a subword (BPE-style) tokenizer with about 262k entries. Common English words are single pieces, so our sentence becomes 6 tokens:
+A network can only multiply numbers, so the text first becomes a list of integers. Two extremes don't work well: one id per *word* needs millions of ids and still fails on new words, while one id per *byte* needs only 256 ids but makes every sentence 3 to 4 times longer, and attention cost grows with the square of the length. Subword tokenizers sit in between: common words are one token, rare words are split into a few pieces, and any string can still be written, because single bytes remain in the vocabulary.
+
+**Tokenizer of Tiny Aya (3.35B):** a subword tokenizer with about 262k entries; the diagram does not name the scheme, but nearly all current LLMs use byte-level BPE, described below.
+
+**Training the merges (done once, before the model is trained).** Byte-level BPE learns its vocabulary from a large text sample:
+
+1. Pre-split the text with a regular expression into chunks $c_1, c_2, \dots$ (words with their leading space, numbers, punctuation), so merges never cross a word boundary.
+2. Write each chunk as UTF-8 bytes $b = (b_1, \dots, b_l)$ with $b_i \in \{0, \dots, 255\}$. The starting vocabulary is the 256 bytes, $V_0 = \{0, \dots, 255\}$.
+3. For $k = 1, 2, \dots, N$: count every adjacent pair of ids in the whole sample, take the most frequent pair $(p_k, q_k) = \arg\max_{(p,q)} \mathrm{freq}(p, q)$, give it a new id $r_k = 255 + k$, add it to the vocabulary ($V_k = V_{k-1} \cup \{r_k\}$) and replace every occurrence of the pair by $r_k$.
+4. Stop after $N$ merges. With this vocabulary, $N$ is about 261{,}744 minus the special tokens. The ordered merge list $\mathcal{M} = ((p_1, q_1) \to r_1, \dots)$ *is* the tokenizer.
+
+**Encoding our sentence.** The 22 characters of *The cat sat on the mat* are 22 bytes (all ASCII): `T`=84, `h`=104, `e`=101, `␣`=32, `c`=99, `a`=97, `t`=116, `s`=115, `o`=111, `n`=110, `m`=109. After pre-splitting into `The`, `␣cat`, `␣sat`, `␣on`, `␣the`, `␣mat`, the merges are applied to each chunk in the order they were learned. With a toy merge list $(99, 97) \to 256$, $(256, 116) \to 257$, $(32, 257) \to 258$, the chunk `␣cat` goes:
+
+| Step | Merge applied | Sequence |
+|---|---|---|
+| start | | $[32,\ 99,\ 97,\ 116]$ (`␣` `c` `a` `t`) |
+| 1 | $(99, 97) \to 256$ | $[32,\ 256,\ 116]$ (`␣` `ca` `t`) |
+| 2 | $(256, 116) \to 257$ | $[32,\ 257]$ (`␣` `cat`) |
+| 3 | $(32, 257) \to 258$ | $[258]$ (`␣cat`) |
+
+The real tokenizer learned these merges at other positions in its list, so the real id of `␣cat` is a different number, but the procedure is exactly this. Every word in our sentence is common, so each chunk collapses to a single token: 22 bytes become $T = 6$ tokens, about 3.7 bytes per token, which is typical for English.
 
 | Position $t$ | 0 | 1 | 2 | 3 | 4 | 5 |
 |---|---|---|---|---|---|---|
 | Piece | `The` | `␣cat` | `␣sat` | `␣on` | `␣the` | `␣mat` |
 | Token id | $x_0$ | $x_1$ | $x_2$ | $x_3$ | $x_4$ | $x_5$ |
 
-Each id is just an integer row number between 0 and $\lvert V\rvert - 1$ (the exact numbers depend on the tokenizer). `The` and `␣the` get different ids because capitalization and the leading space differ. A rarer word is split into several pieces, for example *tokenization* → `token` + `ization`. Many models also put a special beginning-of-sequence token in front, which would make $T = 7$; we keep $T = 6$ below.
+`The` and `␣the` are different tokens (capital letter, leading space). A rare word such as *tokenization* would end as two or three pieces, for example `token` + `ization`. Many models also prepend a beginning-of-sequence token, which would make $T = 7$; we keep $T = 6$.
 
-#### Step 2. Look up the embeddings
+**Decoding** runs the merges backwards: each id $r_k$ expands into its pair $(p_k, q_k)$, recursively, until only bytes remain; the bytes are then read as UTF-8. So $258 \to (32, 257) \to (32, 256, 116) \to (32, 99, 97, 116) \to$ `␣cat`. Encoding and then decoding always gives back the original text.
 
-The embedding matrix $W_E$ has one row of 2,048 numbers per vocabulary entry, so it is 262k × 2,048 and holds about 536.6M parameters. Looking up the 6 token ids picks 6 rows, giving a $6 \times 2{,}048$ matrix: one vector per token.
+| Scheme | How it works | Used by |
+|---|---|---|
+| Byte-level BPE | Start from the 256 bytes, repeatedly merge the most frequent adjacent pair | GPT-2/3/4, Llama 3, Qwen, DeepSeek, most current LLMs |
+| WordPiece | Like BPE, but merges the pair that most increases the likelihood of the training text | BERT |
+| Unigram LM | Start from a large piece set and prune the pieces whose removal hurts likelihood least | T5, ALBERT (via SentencePiece) |
+| SentencePiece | A library that runs BPE or Unigram directly on raw text, writing spaces as `▁` | Gemma, Llama 1/2, T5 |
 
-Toy example with a 4-dimensional embedding: if row $x_1$ (`␣cat`) of $W_E$ is $[0.1,\ -0.3,\ 0.8,\ 0.05]$, then the vector for *cat* is exactly that row. Nothing is computed; it is a table lookup, and training moves these rows so that tokens used in similar ways end up with similar vectors.
+In code, tokenization is one call, and the result is a $(B, T)$ tensor of integers:
 
-#### Step 3. Add position information
+```python
+ids = tokenizer.encode("The cat sat on the mat")   # 6 integers, each in [0, |V|)
+x = torch.tensor([ids])                          # shape (B, T) = (1, 6)
+```
 
-No position vector is added to the embedding. Position enters inside every attention layer as rotary position embedding (RoPE): each query and key vector is cut into pairs of numbers, and each pair is rotated by an angle equal to the token's position times a fixed frequency.
+#### Step 2. Token embedding
 
-With head width $d_h = 128$ there are 64 pairs. Pair $j$ turns at frequency $\theta_j = b^{-2j/d_h}$, where the base $b$ is a fixed hyperparameter (10,000 in the original RoPE; long-context models use larger bases). For *sat* at position $t = 2$, taking $b = 10{,}000$:
+Each id is replaced by a learned vector of $d_{\text{model}}$ numbers. The vectors are trained so that geometry carries meaning: tokens used in similar ways point in similar directions, so their dot product is large. Nothing is computed at this step beyond a table lookup.
 
-- pair $j = 0$: $\theta_0 = 1$, angle $= 2 \times 1 = 2$ radians (about 115°), a fast rotation;
-- pair $j = 32$: $\theta_{32} = 0.01$, angle $= 0.02$ radians;
-- pair $j = 63$: $\theta_{63} \approx 1.15 \times 10^{-4}$, almost no rotation.
+**Algorithm 1 · Token embedding**
+- Input: token ids $x \in \{0, \dots, \lvert V\rvert - 1\}^{B \times T}$, here shape $(1,\ 6)$.
+- Parameter: the embedding matrix $W_E \in \mathbb{R}^{\lvert V\rvert \times d_{\text{model}}}$, one row per vocabulary entry: 262k × $2{,}048$ = about 536.58M numbers (1,023.4 MiB in bf16).
+- Lookup: $E_{b,t,:} = W_E[x_{b,t}, :]$ for every batch index $b$ and position $t$.
+- Output: $E \in \mathbb{R}^{B \times T \times d_{\text{model}}}$, shape $(1,\ 6,\ 2{,}048)$: one vector per token.
 
-Toy example: the pair $(1, 0)$ rotated by 2 radians becomes $(\cos 2, \sin 2) = (-0.416,\ 0.909)$. Because the query of *mat* is rotated by $5\theta_j$ and the key of *cat* by $1\theta_j$, their dot product only depends on the difference, $4\theta_j$: attention sees how far apart the tokens are, not where they are. Fast pairs tell nearby tokens apart, slow pairs track long distances.
+Toy example with $d_{\text{model}} = 4$: if row $x_1$ (`␣cat`) of $W_E$ is $[0.1,\ -0.3,\ 0.8,\ 0.05]$ and row $x_2$ (`␣sat`) is $[0.0,\ 0.5,\ 0.1,\ -0.2]$, those two rows are the vectors for *cat* and *sat*. Their dot product, $0.1 \cdot 0 + (-0.3)(0.5) + 0.8 \cdot 0.1 + 0.05(-0.2) = -0.08$, is close to zero: in this toy space the two words are unrelated.
 
-Some layers skip RoPE entirely (NoPE layers, see the diagram notes); they rely on the causal mask alone, which still tells each token which tokens came before it.
+```python
+tok_emb = nn.Embedding(V, 2048)   # W_E: |V| x d_model, V ≈ 262k
+h = tok_emb(x)                          # (B, T, d_model) = (1, 6, 2048)
+```
 
-#### Step 4. Normalize
+#### Step 3. Position information
 
-Tiny Aya (3.35B) uses **LayerNorm**. Each block has a single norm whose output feeds attention and the feed-forward network in parallel. Counting the final norm before the output layer, that is 37 norm layers, each with its own 2,048 learned gains $\gamma$.
+Attention compares every token with every other token and, on its own, has no idea of order: *The cat sat on the mat* and *The mat sat on the cat* would contain the same set of vectors. Position has to be injected somewhere.
 
-Toy example with $x = [2,\ -1,\ 0,\ 3]$: the mean is $\mu = 1$, the centred vector is $[1,\ -2,\ -1,\ 2]$, its variance is $(1 + 4 + 1 + 4)/4 = 2.5$, so the standard deviation is $1.581$. Dividing gives $[0.632,\ -1.265,\ -0.632,\ 1.265]$, then each channel is scaled by $\gamma$ and shifted by $\beta$ (ones and zeros at initialization).
+**Algorithm 2 · Rotary position embedding (RoPE).** Nothing is added to the embedding. Instead, inside every attention layer, each query and key vector is rotated by an angle that grows with its position.
+- Input: a query or key tensor of shape $(B, n_h, T, d_h)$ = $(1,\ 16,\ 6,\ 128)$.
+- Split each head vector into $64$ pairs of numbers $(x_{2j}, x_{2j+1})$.
+- Pair $j$ has frequency $\theta_j = b^{-2j/d_h}$, where $b$ is the RoPE base (10,000 in the original paper; long-context models use larger bases).
+- Rotate pair $j$ of the token at position $t$ by the angle $t\,\theta_j$:
 
-#### Step 5. Mix information across tokens
+$$
+\begin{pmatrix} x'_{2j} \\ x'_{2j+1} \end{pmatrix} = \begin{pmatrix} \cos t\theta_j & -\sin t\theta_j \\ \sin t\theta_j & \cos t\theta_j \end{pmatrix} \begin{pmatrix} x_{2j} \\ x_{2j+1} \end{pmatrix}
+$$
 
-In an attention layer of Tiny Aya (3.35B), the normalized $6 \times 2{,}048$ matrix is projected to queries of shape $6 \times 16 \times 128$ and keys and values of shape $6 \times 4 \times 128$ (tokens × heads × head width); every 4 query heads share one key/value head (GQA). Each head then scores every pair of tokens with a scaled dot product $q_t \cdot k_s / \sqrt{d_h}$.
+Rotation angles (in radians) for our six tokens with $d_h = 128$ and $b = 10{,}000$, for the fastest, a middle and the slowest pair:
 
-The causal mask removes future tokens: *cat* (position 1) may look only at *The* and *cat*, while *mat* (position 5) may look at all six. So each head fills only the lower triangle of a 6 × 6 score table.
+| Token | $t$ | pair $j = 0$ ($\theta = 1$) | pair $j = 32$ ($\theta = 0.01$) | pair $j = 63$ ($\theta = 1.2\times 10^{-4}$) |
+|---|---|---|---|---|
+| *The* | 0 | 0 | 0 | 0 |
+| *cat* | 1 | 1 | 0.01 | $1.2 \times 10^{-4}$ |
+| *sat* | 2 | 2 | 0.02 | $2.3 \times 10^{-4}$ |
+| *on* | 3 | 3 | 0.03 | $3.5 \times 10^{-4}$ |
+| *the* | 4 | 4 | 0.04 | $4.6 \times 10^{-4}$ |
+| *mat* | 5 | 5 | 0.05 | $5.8 \times 10^{-4}$ |
 
-Toy example for *mat* in one head: scores $[2.0,\ 1.0,\ 0.5,\ 0.0,\ 0.2,\ 1.5]$ against *The cat sat on the mat*. Softmax exponentiates and normalizes them to weights $[0.4,\ 0.15,\ 0.09,\ 0.05,\ 0.07,\ 0.24]$, which sum to 1. The head's output for *mat* is the weighted average of the six value vectors, so here it draws mostly on *The*, *mat* and *cat*.
+Why this encodes *relative* position: the query of *mat* is rotated by $5\theta_j$ and the key of *cat* by $1\theta_j$. Rotations compose, so their dot product only sees the difference, $(5 - 1)\theta_j = 4\theta_j$. Fast pairs (small $j$) distinguish neighbouring tokens; slow pairs change so little that they track distances of thousands of tokens. Toy check: the pair $(1, 0)$ rotated by 2 radians (pair 0 of *sat*) becomes $(\cos 2, \sin 2) = (-0.416,\ 0.909)$; its length stays 1.
 
-Sliding-window layers only look back $w$ tokens. With 6 tokens the window changes nothing, but a token at position 5,000 in a local layer would see only the last $w$ tokens; the global layers still see everything.
+```python
+inv_freq = base ** (-torch.arange(0, 128, 2) / 128)   # theta_j, shape (64,)
+angles = torch.arange(T)[:, None] * inv_freq[None, :]     # (T, d_h/2) = (6, 64)
+cos, sin = angles.cos(), angles.sin()
+def rope(x):                                  # x: (B, n_h, T, d_h)
+    x1, x2 = x[..., 0::2], x[..., 1::2]       # the two halves of every pair
+    return torch.stack((x1 * cos - x2 * sin, x1 * sin + x2 * cos), dim=-1).flatten(-2)
+```
 
-The mixer's output (shape $6 \times 2{,}048$) is added to the residual stream: toy example $[1.0,\ 2.0,\ -0.5,\ 0.3] + [0.1,\ -0.3,\ 0.2,\ 0.0] = [1.1,\ 1.7,\ -0.3,\ 0.3]$. The original vector is kept and only nudged, which keeps a clean path through all the layers.
+(Libraries differ in how they form the pairs, interleaved as here or first half with second half; the two are equivalent up to a fixed permutation of the weights.)
 
-#### Step 6. Transform each token with the feed-forward network
+Some layers skip RoPE entirely (NoPE layers, see the diagram notes); they rely on the causal mask alone to know what came before.
 
-Each token now passes through the same SiLU feed-forward network on its own ($6 \times 2{,}048 \to 6 \times 11{,}008 \to 6 \times 2{,}048$); tokens do not interact here. The wide middle layer is where most of the parameters, and much of the stored knowledge, sit.
+#### Step 4. Normalization
 
-Toy values: $\mathrm{SiLU}(2) = 2\,\sigma(2) \approx 1.762$ and $\mathrm{SiLU}(-2) \approx -0.238$. In the gated version the activated value multiplies a second projection: with gate input 2 and up value 0.5 the unit outputs $1.762 \times 0.5 = 0.881$.
+Sums of many vectors drift in size from layer to layer. A norm layer rescales each token vector to a standard size before a sublayer reads it, which keeps activations and gradients in a range where training is stable.
 
-Its output is added to the residual stream exactly like the mixer output. Steps 4 to 6 form one block, and Tiny Aya (3.35B) repeats the block 36 times, each time with its own weights.
+**Tiny Aya (3.35B) uses LayerNorm.** Each block has one norm whose output feeds attention and the feed-forward network in parallel. Counting the final norm before the output layer, that is 37 norm layers, each with its own $2{,}048$ learned gains $\gamma$ (75.78k parameters in total).
+
+**Algorithm 3 · LayerNorm** (applied to each token vector $x \in \mathbb{R}^{d_{\text{model}}}$ separately)
+1. Mean: $\mu = \frac{1}{d_{\text{model}}} \sum_i x_i$.
+2. Variance: $\sigma^2 = \frac{1}{d_{\text{model}}} \sum_i (x_i - \mu)^2$.
+3. Standardize: $\hat x = (x - \mu) / \sqrt{\sigma^2 + \varepsilon}$, where $\varepsilon$ (about $10^{-5}$) prevents division by zero.
+4. Learned gain and bias per channel: $y = \gamma \odot \hat x + \beta$.
+
+Worked example, $x = [2,\ -1,\ 0,\ 3]$: $\mu = 1$; centred $[1,\ -2,\ -1,\ 2]$; $\sigma^2 = (1 + 4 + 1 + 4)/4 = 2.5$; $\sigma = 1.581$; so $\hat x = [0.632,\ -1.265,\ -0.632,\ 1.265]$ (mean 0, variance 1), then $y = \gamma \odot \hat x + \beta$ with $\gamma = 1$, $\beta = 0$ at initialization.
+
+```python
+ln = nn.LayerNorm(2048, eps=1e-5)   # gamma and beta, 4096 parameters
+y = ln(x)                               # (B, T, d_model) -> (B, T, d_model)
+```
+
+#### Step 5. Mixing information across tokens
+
+This is the only step where tokens exchange information. Each token asks a question (query), advertises what it contains (key) and offers content (value); a token's output is a weighted average of the values of the tokens whose keys match its query.
+
+**Algorithm 4 · Causal grouped-query self-attention in Tiny Aya (3.35B)** (input: normalized $\bar h$ of shape $(1,\ 6,\ 2{,}048)$)
+1. **Project.** $Q = \bar h W_Q$, $K = \bar h W_K$, $V = \bar h W_V$ with $W_Q \in \mathbb{R}^{2{,}048 \times 2{,}048}$ and $W_K, W_V \in \mathbb{R}^{2{,}048 \times 512}$. Shapes: $Q$ $(1,\ 6,\ 2{,}048)$, $K$ and $V$ $(1,\ 6,\ 512)$.
+2. **Split into heads.** Reshape and transpose: $Q$ $(1,\ 16,\ 6,\ 128)$, $K$ and $V$ $(1,\ 4,\ 6,\ 128)$ (batch, heads, tokens, head width).
+3. **Position.** Apply RoPE (Step 3) to $Q$ and $K$; $V$ is not rotated.
+4. **Share key/value heads.** Each of the 4 KV heads serves 4 query heads, so $K$ and $V$ are repeated to $(1,\ 16,\ 6,\ 128)$. Only the 4 distinct heads are stored in the KV cache.
+5. **Scores.** $S = QK^{\top} / \sqrt{d_h}$ with $\sqrt{128} = 11.31$: shape $(1,\ 16,\ 6,\ 6)$, one $6 \times 6$ table per head. Dividing by $\sqrt{d_h}$ keeps the scores near unit scale; without it they grow with $d_h$ and the softmax would put almost all weight on one token.
+6. **Causal mask.** Add $M$ with $M_{ts} = 0$ if $s \le t$ and $-\infty$ if $s > t$, so no token can see the future (table below).
+7. **Softmax** over each row: $A_{ts} = e^{S_{ts}} / \sum_{s'} e^{S_{ts'}}$. Masked entries become exactly 0 and each row sums to 1.
+8. **Weighted sum.** $O = AV$: shape $(1,\ 16,\ 6,\ 128)$. Each output is a convex combination of value vectors.
+9. **Merge heads and project.** Concatenate the heads to $(1,\ 6,\ 2{,}048)$ and multiply by $W_O \in \mathbb{R}^{2{,}048 \times 2{,}048}$, giving $(1,\ 6,\ 2{,}048)$.
+10. **Residual add.** $h \leftarrow h + \mathrm{Attn}(\bar h)$: the result is added to the stream, not substituted for it.
+
+Weights per attention layer: $W_Q$ 4.19M, $W_K$ and $W_V$ 1.05M each, $W_O$ 4.19M, so 10.49M parameters, or 377.49M over all 36 layers if every layer uses this attention.
+
+The causal mask $M$ for our sentence (rows are queries, columns are keys):
+
+| query ↓ / key → | *The* | *cat* | *sat* | *on* | *the* | *mat* |
+|---|---|---|---|---|---|---|
+| *The* | 0 | $-\infty$ | $-\infty$ | $-\infty$ | $-\infty$ | $-\infty$ |
+| *cat* | 0 | 0 | $-\infty$ | $-\infty$ | $-\infty$ | $-\infty$ |
+| *sat* | 0 | 0 | 0 | $-\infty$ | $-\infty$ | $-\infty$ |
+| *on* | 0 | 0 | 0 | 0 | $-\infty$ | $-\infty$ |
+| *the* | 0 | 0 | 0 | 0 | 0 | $-\infty$ |
+| *mat* | 0 | 0 | 0 | 0 | 0 | 0 |
+
+Worked example, one head, the row for *mat* (all six keys visible): scaled scores $[2.0,\ 1.0,\ 0.5,\ 0.0,\ 0.2,\ 1.5]$. Exponentiating gives $[7.39,\ 2.72,\ 1.65,\ 1,\ 1.22,\ 4.48]$, which sums to $18.46$; dividing gives the weights $[0.4,\ 0.15,\ 0.09,\ 0.05,\ 0.07,\ 0.24]$. So *mat*'s output is $0.4\,v_{\text{The}} + 0.15\,v_{\text{cat}} + \dots + 0.24\,v_{\text{mat}}$. The row for *cat* has only two visible keys, so its weights are spread over *The* and *cat* only.
+
+**Sliding window.** In Tiny Aya (3.35B)'s local layers the mask also hides keys more than $w$ positions back: $M_{ts} = -\infty$ unless $t - w < s \le t$. Our 6 tokens all fit, so nothing changes here, but at position 10,000 a local layer sees only the last $w$ tokens; the global layers still see everything, and their outputs carry distant information forward.
+
+```python
+q = (h_bar @ W_q).view(B, T, 16, 128).transpose(1, 2)    # (1, 16, 6, 128)
+k = (h_bar @ W_k).view(B, T, 4, 128).transpose(1, 2)    # (1, 4, 6, 128)
+v = (h_bar @ W_v).view(B, T, 4, 128).transpose(1, 2)    # (1, 4, 6, 128)
+q, k = rope(q), rope(k)                                  # Step 3
+k = k.repeat_interleave(4, dim=1)                        # (1, 16, 6, 128)
+v = v.repeat_interleave(4, dim=1)
+scores = q @ k.transpose(-2, -1) / 128 ** 0.5              # (1, 16, 6, 6)
+future = torch.triu(torch.ones(T, T, dtype=torch.bool), diagonal=1)
+scores = scores.masked_fill(future, float('-inf'))         # causal mask M
+# local layers also mask keys older than the window: s <= t - w
+attn = drop(scores.softmax(dim=-1))                        # rows sum to 1; dropout p = 0.0
+o = (attn @ v).transpose(1, 2).reshape(B, T, 2048)      # (1, 6, 2048)
+h = h + drop(o @ W_o)                                     # (1, 6, 2048)
+```
+
+In practice the whole block is one fused kernel call, `F.scaled_dot_product_attention(q, k, v, is_causal=True)`, which computes the same thing without materializing the $T \times T$ table.
+
+#### Step 6. Feed-forward network
+
+After attention has mixed information across tokens, every token is transformed on its own by the same MLP: tokens do not interact here. The MLP holds most of the model's parameters and is where much of its factual knowledge is stored.
+
+**Algorithm 5 · SwiGLU feed-forward** (input $\bar h$, shape $(1,\ 6,\ 2{,}048)$)
+1. Gate projection: $g = \bar h W_1$, shape $(1,\ 6,\ 11{,}008)$.
+2. Up projection: $u = \bar h W_3$, same shape.
+3. Gated activation: $a = \mathrm{SiLU}(g) \odot u$, element by element.
+4. Down projection: $y = a W_2$, back to $(1,\ 6,\ 2{,}048)$.
+5. Residual add: $h \leftarrow h + y$.
+
+Toy values: $\mathrm{SiLU}(\chi) = \chi\,\sigma(\chi)$, so $\mathrm{SiLU}(2) = 2 \times 0.881 = 1.762$ and $\mathrm{SiLU}(-2) = -0.238$. With gate input 2 and up value 0.5 a hidden unit outputs $1.762 \times 0.5 = 0.881$; with gate input $-2$ it outputs almost nothing.
+
+Cost: three matrices of $2{,}048 \times 11{,}008$ = 67.63M parameters per dense FFN layer, and about $2 \times$ that many multiply-adds per token (135.27M FLOPs for each of our 6 tokens).
+
+```python
+W1 = nn.Linear(2048, 11008, bias=False)   # gate
+W3 = nn.Linear(2048, 11008, bias=False)   # up
+W2 = nn.Linear(11008, 2048, bias=False)   # down
+y = W2(F.silu(W1(h_bar)) * W3(h_bar))       # (1, 6, 11008) inside, (1, 6, 2048) out
+h = h + drop(y)                                    # dropout p = 0.0
+```
 
 #### Step 7. Dropout (training only)
 
-The diagram shows no dropout, and large pretraining runs like Tiny Aya (3.35B)'s normally set it to $p = 0$: the model sees most of its training text only once, so overfitting is not the problem dropout was designed to fix. When dropout is used, it zeroes each number independently with probability $p$ and divides the survivors by $1 - p$.
+**Algorithm 6 · Dropout with rate $p$.** During training, draw a random keep-mask $\mu_i \sim \mathrm{Bernoulli}(1 - p)$ for every number, zero the dropped ones and divide the rest by $1 - p$: $y_i = \mu_i x_i / (1 - p)$. The division keeps the expected value $\mathbb{E}[y_i] = x_i$, so nothing has to change at inference, where dropout is switched off ($y = x$).
 
-Toy example with $p = 0.25$: the vector $[0.5,\ 1,\ -0.2,\ 0.8]$ with random keep-mask $[1,\ 0,\ 1,\ 1]$ becomes $[0.667,\ 0,\ -0.267,\ 1.067]$ (kept values × $1/0.75$). At inference dropout is always switched off.
+The diagram shows no dropout, and large pretraining runs like Tiny Aya (3.35B)'s normally use $p = 0$: the model sees most of its training text only once, so overfitting, the problem dropout addresses, is not the bottleneck. The `drop(...)` calls in the snippets are therefore identities here; they mark where dropout would go (embedding sum, attention weights, sublayer outputs) if it were enabled, for example when fine-tuning on a small dataset.
 
-#### Step 8. Predict the next token
+Worked example with $p = 0.25$: $x = [0.5,\ 1,\ -0.2,\ 0.8]$ and mask $\mu = [1,\ 0,\ 1,\ 1]$ give $y = [0.667,\ 0,\ -0.267,\ 1.067]$ (kept values × $1/0.75 = 1.333$).
 
-After the last block a final norm is applied and each of the 6 vectors is multiplied by the output matrix $W_U$ (2,048 × 262k), which is the transposed embedding matrix (tied weights), so no extra parameters are needed. The result is one logit per vocabulary entry for each of the 6 positions: position $t$ scores every candidate for token $t + 1$. During generation only the last row, the one for *mat*, is used.
+#### Step 8. Assembling the decoder block and the full model
 
-Toy example with three candidates after *mat*: logits `.` = 3.1, `␣and` = 2.0, `␣today` = 1.2. Softmax gives probabilities $[0.67,\ 0.22,\ 0.1]$. With temperature $\tau = 0.7$ (divide logits by 0.7 first) they sharpen to $[0.78,\ 0.16,\ 0.05]$. The sampler draws one token, appends it to the input and runs again for the next token.
+One block applies Steps 4 to 6 twice: normalize, attention, add; normalize, feed-forward, add. Tiny Aya (3.35B) stacks 36 blocks, each with its own weights. The hidden state keeps shape $(1,\ 6,\ 2{,}048)$ all the way through.
 
-During training the target is the real next token. If the model gave the correct token `.` probability 0.67, the loss for that position is $-\ln 0.67 = 0.4$; the loss is averaged over all 6 positions and all training text, and gradient descent adjusts every weight above to lower it.
+$$
+h^{(\ell)} = h^{(\ell-1)} + \mathrm{Mix}\big(\mathrm{Norm}(h^{(\ell-1)})\big) \;\Rightarrow\; h^{(\ell)} \leftarrow h^{(\ell)} + \mathrm{FFN}\big(\mathrm{Norm}(h^{(\ell)})\big), \qquad \ell = 1, \dots, 36
+$$
 
-While generating, the keys and values of past tokens are cached so they are not recomputed: 36,864 numbers per token across all layers, so our 6-token sentence occupies 221,184 cached numbers (432 KiB in bf16).
+Here $h^{(\ell)}$ is the residual stream after block $\ell$ and $\mathrm{Mix}$ is the token mixer. Worked example of one residual add: $[1.0,\ 2.0,\ -0.5,\ 0.3] + [0.1,\ -0.3,\ 0.2,\ 0.0] = [1.1,\ 1.7,\ -0.3,\ 0.3]$. Each sublayer only nudges the stream, which keeps a direct path from the output back to the embeddings for gradients.
+
+```python
+config = dict(
+    vocab_size='≈262k',
+    d_model=2048,
+    n_layers=36,
+    n_heads=16,
+    n_kv_heads=4,
+    head_dim=128,
+    d_ff=11008,
+    dropout=0.0,
+    tie_embeddings=True,
+)
+
+class DecoderBlock(nn.Module):
+    def forward(self, h):               # h: (B, T, d_model)
+        h_bar = norm(h)
+        h = h + attn(h_bar) + ffn(h_bar)   # parallel block
+        return h
+
+def model(x):                            # x: (B, T) token ids
+    h = embed(x)                         # Steps 2-3: (B, T, d_model)
+    for block in blocks:                 # 36 blocks
+        h = block(h)
+    h = final_norm(h)
+    return h @ W_U                       # Step 9: (B, T, |V|) logits
+```
+
+#### Step 9. Unembedding: from hidden state to the next token
+
+**Step 9.1 · Logits.** The final normalized hidden states are multiplied by the unembedding matrix $W_U \in \mathbb{R}^{d_{\text{model}} \times \lvert V\rvert}$: $z = \mathrm{Norm}(h^{(L)})\, W_U$, shape $(1, 6, \lvert V\rvert)$. Row $t$ scores every vocabulary entry as the token at position $t + 1$. Training uses all 6 rows at once; generation only needs the last row, the one for *mat*.
+
+**Weight tying.** Tiny Aya (3.35B) reuses the embedding matrix: $W_U = W_E^{\top}$. The same vector that *represents* a token on the way in *detects* it on the way out, and the model saves about 536.58M parameters.
+
+**Step 9.2 · Softmax with temperature.** $P(v) = e^{z_v/\tau} / \sum_u e^{z_u/\tau}$. Temperature $\tau < 1$ sharpens the distribution, $\tau > 1$ flattens it, $\tau \to 0$ becomes greedy.
+
+Worked example for the row of *mat*, three candidates: logits `.` = 3.1, `␣and` = 2.0, `␣today` = 1.2. At $\tau = 1$: $e^{3.1} = 22.2$, $e^{2.0} = 7.39$, $e^{1.2} = 3.32$, sum $32.91$, so $P = [0.675,\ 0.225,\ 0.101]$. At $\tau = 0.7$: $P = [0.785,\ 0.163,\ 0.052]$, more peaked.
+
+**Step 9.3 · Select a token.** Greedy decoding takes $\arg\max_v P(v)$ (here `.`); sampling draws $v \sim P$, usually after keeping only the top-$k$ tokens or the smallest set whose probabilities add up to $p$ (top-$p$).
+
+**Step 9.4 · Decode.** The chosen id is turned back into bytes by undoing the BPE merges (Step 1) and appended to the text. The new token is appended to $x$ and the model runs again for the next one; keys and values of earlier tokens are cached, so each new step only processes one token.
+
+**Training loss.** The target for position $t$ is the real token $x_{t+1}$. If the model gave `.` probability $0.675$, that position's loss is $-\ln 0.675 = 0.393$. The loss is averaged over all positions and all training text, and backpropagation adjusts every weight above to lower it.
+
+```python
+logits = final_norm(h) @ W_U                # (1, 6, |V|)
+probs = (logits[:, -1] / temperature).softmax(-1)   # next-token distribution after 'mat'
+next_id = torch.multinomial(probs, 1)        # or probs.argmax(-1) for greedy
+loss = F.cross_entropy(logits[:, :-1].flatten(0, 1), x[:, 1:].flatten())   # training
+```
+
+#### Step 10. Model card arithmetic
+- **Weights:** 3.35B parameters; stored in bf16 (2 bytes each) that is about 6.2 GiB.
+- **KV cache:** 36,864 numbers per token over all layers (72.0 KiB in bf16); our 6 tokens use 221,184 numbers, and a full context of 100,000 tokens would use 6.9 GiB.
+- **Training compute:** with the rule of thumb $C \approx 6ND$ (about 6 floating-point operations per parameter per training token: 2 forward, 4 backward), $N = 3.35B$ parameters and $D = 6T$ tokens give $C \approx 1.21 \times 10^{23}$ FLOPs. This is an estimate, not a reported figure.
 
 ### 1. Token embedding
 

@@ -20,7 +20,8 @@ import json
 import os
 import re
 
-from math_notes import annotate, flowchart, walkthrough
+from math_notes import annotate, flowchart
+from walkthrough import walkthrough
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 START, END = "<!-- math-overview:start -->", "<!-- math-overview:end -->"
