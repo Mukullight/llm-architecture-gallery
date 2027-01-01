@@ -100,6 +100,7 @@ for i, r in enumerate(rows, 1):
 T = ["# LLM Architecture Gallery — chronological index", "",
      f"One folder per architecture in Sebastian Raschka's [LLM Architecture Gallery]({GALLERY}), "
      f"sorted from the oldest release to the newest ({len(rows)} architectures, {rows[0]['date']} → {rows[-1]['date']}).", "",
+     "**Browse it as a release calendar:** https://mukullight.github.io/llm-architecture-gallery/ (click a day to open that architecture).", "",
      "Each folder holds a `README.md` (diagram, specs, training facts, a math overview of every layer, links) and a `metadata.json` with the same data.", "",
      "All content and diagrams are by Sebastian Raschka; this repo is an unofficial index that links back to the original. "
      "Folder names are `NNN_release-date_slug`, so they list in release order.", "",

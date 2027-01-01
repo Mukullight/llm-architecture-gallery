@@ -2,6 +2,8 @@
 
 One folder per architecture in Sebastian Raschka's [LLM Architecture Gallery](https://sebastianraschka.com/llm-architecture-gallery/), sorted from the oldest release to the newest (152 architectures, 2019-11-05 → 2026-12-25).
 
+**Browse it as a release calendar:** https://mukullight.github.io/llm-architecture-gallery/ (click a day to open that architecture).
+
 Each folder holds a `README.md` (diagram, specs, training facts, a math overview of every layer, links) and a `metadata.json` with the same data.
 
 All content and diagrams are by Sebastian Raschka; this repo is an unofficial index that links back to the original. Folder names are `NNN_release-date_slug`, so they list in release order.
