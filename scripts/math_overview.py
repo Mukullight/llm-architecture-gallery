@@ -20,6 +20,8 @@ import json
 import os
 import re
 
+from math_notes import annotate, flowchart
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 START, END = "<!-- math-overview:start -->", "<!-- math-overview:end -->"
 REF = "https://factity.github.io/safe-ai/interp_test"
@@ -304,7 +306,7 @@ def embedding(f):
                   " vector $e^{(\\ell)}_{x_t}$, projected and added to the residual stream in that layer.")
     elif f["ple"] or f["ngram"]:
         prose += (" A hashed n-gram embedding adds context from the preceding tokens at an early layer:")
-        eqs.append(r"h_t \leftarrow h_t + \sum_{j=1}^{H} E_j\big[\mathrm{hash}_j(x_{t-n+1},\dots,x_t)\big]")
+        eqs.append(r"h_t \leftarrow h_t + \sum_{j=1}^{N_{\text{hash}}} E_j\big[\mathrm{hash}_j(x_{t-N+1},\dots,x_t)\big]")
     d, V = sv(f, "d"), sv(f, "vocab")
     if d and V:
         prose += f" Here $|V| \\approx$ {V} and $d_{{\\text{{model}}}} = {tex(d)}$."
@@ -331,7 +333,7 @@ def normalization(f):
         out += ["The blocks use GeoNorm, applied after each residual add (see section 5).", ""]
     if f["polynorm"]:
         out += ["PolyNorm, used inside the experts, mixes normalized powers of the input:", "",
-                "$$", r"\mathrm{PolyNorm}(x) = \sum_{p=1}^{3} w_p\,\mathrm{RMSNorm}(x^{p}) + b", "$$", ""]
+                "$$", r"\mathrm{PolyNorm}(x) = \sum_{p=1}^{3} w_p\,\mathrm{RMSNorm}(x^{p}) + b_{\text{poly}}", "$$", ""]
     return out
 
 
@@ -436,7 +438,7 @@ def attention_mods(f):
     if f["qknorm"] or f["l2qk"]:
         if f["l2qk"]:
             prose, eq = "Queries and keys are L2-normalized (or clipped) per head before the dot product:", \
-                r"\hat q = \frac{q}{\lVert q\rVert_2},\quad \hat k = \frac{k}{\lVert k\rVert_2},\qquad S_{ts} = \tau\, \hat q_t^{\top}\hat k_s"
+                r"\hat q = \frac{q}{\lVert q\rVert_2},\quad \hat k = \frac{k}{\lVert k\rVert_2},\qquad S_{ts} = \kappa\, \hat q_t^{\top}\hat k_s"
         else:
             prose = "RMSNorm is applied per head to queries and keys before RoPE. This bounds the attention logits and stabilizes training:"
             if f["scaleless"]:
@@ -462,8 +464,8 @@ def attention_mods(f):
                      rf"M^{{\text{{local}}}}_{{ts}} = \begin{{cases}} 0 & t - w < s \le t \\ -\infty & \text{{otherwise}}\end{{cases}}{eqw}")
     if f["sink"]:
         out += block("Attention sinks",
-                     "A learned per-head logit $s_i$ joins the softmax denominator, so a head can put weight on \"nothing\":",
-                     r"A_{i,ts} = \frac{e^{S_{i,ts}}}{e^{s_i} + \sum_{s'} e^{S_{i,ts'}}}")
+                     "A learned per-head logit $\\zeta_i$ joins the softmax denominator, so a head can put weight on \"nothing\":",
+                     r"A_{i,ts} = \frac{e^{S_{i,ts}}}{e^{\zeta_i} + \sum_{s'} e^{S_{i,ts'}}}")
     if f["gated_attn"]:
         out += block("Output gate (gated attention)",
                      "A sigmoid gate computed from the input scales each head's output element-wise before $W^O$:",
@@ -503,15 +505,15 @@ def linear_mixers(f):
         prose = ("Mamba-2 is a selective state-space layer. A data-dependent scalar decay $a_t$ updates a matrix state."
                  " It runs as a scan in $O(T)$ time with a constant-size cache:")
         out += block("Token mixer: Mamba-2 (selective SSM)" if not f["mamba3"] else "Token mixer: Mamba-3 (selective SSM)", prose,
-                     r"a_t = \exp(-\Delta_t\, e^{A}),\qquad H_t = a_t\, H_{t-1} + \Delta_t\, x_t B_t^{\top},\qquad y_t = H_t\, C_t + D \odot x_t",
-                     r"\mathrm{out}_t = \big(y_t \odot \mathrm{SiLU}(z_t)\big)\, W^{\text{out}},\qquad (x_t, z_t, B_t, C_t, \Delta_t) = \text{projections of } \mathrm{Conv1D}(\bar h)_t")
+                     r"a_t = \exp(-\Delta_t\, e^{A}),\qquad H_t = a_t\, H_{t-1} + \Delta_t\, \xi_t B_t^{\top},\qquad y_t = H_t\, C_t + D \odot \xi_t",
+                     r"\mathrm{out}_t = \big(y_t \odot \mathrm{SiLU}(g_t)\big)\, W^{\text{out}},\qquad (\xi_t, g_t, B_t, C_t, \Delta_t) = \text{projections of } \mathrm{Conv1D}(\bar h)_t")
         if f["mamba3"]:
             out += ["Mamba-3 replaces the Euler step with a trapezoidal discretization and uses complex-valued (rotary) state transitions.", ""]
     if f["mlstm"]:
         out += block("Token mixer: mLSTM (matrix-memory LSTM)",
-                     "xLSTM replaces attention with a recurrent matrix memory. Exponential input and forget gates write outer products into $C_t$:",
-                     r"C_t = f_t\, C_{t-1} + i_t\, v_t k_t^{\top},\qquad n_t = f_t\, n_{t-1} + i_t\, k_t",
-                     r"\tilde h_t = \frac{C_t\, q_t}{\max\{|n_t^{\top} q_t|,\, 1\}},\qquad h_t = o_t \odot \tilde h_t,\qquad i_t = e^{\tilde\imath_t},\; f_t = \sigma(\tilde f_t)")
+                     "xLSTM replaces attention with a recurrent matrix memory. Exponential input and forget gates write outer products into $\\mathcal{C}_t$:",
+                     r"\mathcal{C}_t = f_t\, \mathcal{C}_{t-1} + i_t\, v_t k_t^{\top},\qquad \nu_t = f_t\, \nu_{t-1} + i_t\, k_t",
+                     r"\tilde y_t = \frac{\mathcal{C}_t\, q_t}{\max\{|\nu_t^{\top} q_t|,\, 1\}},\qquad y_t = \omega_t \odot \tilde y_t,\qquad i_t = e^{\tilde\imath_t},\; f_t = \sigma(\tilde f_t)")
     if f["gdn"]:
         out += block("Token mixer: Gated DeltaNet (linear attention with the delta rule)",
                      "A $d_k \\times d_v$ state matrix replaces the KV cache. The delta rule overwrites the value stored at key $k_t$, with strength $\\beta_t$, and a gate $\\alpha_t$ decays old memory:",
@@ -530,15 +532,15 @@ def linear_mixers(f):
                      rf"S_t = S_{{t,{nh}}},\qquad o_t = S_t\, q_t")
     if f["lightning"]:
         out += block("Token mixer: Lightning Attention (linear attention)",
-                     "Softmax is removed, so attention becomes a running sum of outer products with decay $\\lambda$. Lightning Attention computes it block-wise (intra-block masked, inter-block recurrent):",
-                     r"S_t = \lambda\, S_{t-1} + k_t^{\top} v_t,\qquad o_t = q_t\, S_t")
+                     "Softmax is removed, so attention becomes a running sum of outer products with decay $\\rho$. Lightning Attention computes it block-wise (intra-block masked, inter-block recurrent):",
+                     r"S_t = \rho\, S_{t-1} + k_t^{\top} v_t,\qquad o_t = q_t\, S_t")
     if f["shortconv"]:
         title = "Token mixer: LIV / gated short convolution" if f["liv"] else "Gated short convolution"
-        prose = ("A cheap local mixer: a depthwise causal convolution over the last $k$ tokens, gated on both sides:"
+        prose = ("A cheap local mixer: a depthwise causal convolution over the last $k_c$ tokens, gated on both sides:"
                  if f["liv"] or "ShortConv" in f["rc"] else
                  "Kernel-4 depthwise causal convolutions add cheap local mixing:")
         out += block(title, prose,
-                     r"(B_t, C_t, \tilde x_t) = \bar h_t W^{\text{in}},\qquad y_t = C_t \odot \sum_{j=0}^{k-1} w_j \odot \big(B_{t-j} \odot \tilde x_{t-j}\big),\qquad \mathrm{out}_t = y_t W^{\text{out}}")
+                     r"(g^{\text{in}}_t, g^{\text{out}}_t, \tilde x_t) = \bar h_t W^{\text{in}},\qquad y_t = g^{\text{out}}_t \odot \sum_{j=0}^{k_c-1} w_j \odot \big(g^{\text{in}}_{t-j} \odot \tilde x_{t-j}\big),\qquad \mathrm{out}_t = y_t W^{\text{out}}")
     return out
 
 
@@ -546,7 +548,7 @@ def ffn(f):
     if f["gelu"]:
         act = block("4. Feed-forward: GELU MLP",
                     "A position-wise two-layer MLP with $d_{ff} = 4\\,d_{\\text{model}}$:",
-                    r"\mathrm{FFN}(x) = \mathrm{GELU}(x W_1 + b_1)\, W_2 + b_2,\qquad \mathrm{GELU}(z) = z\,\Phi(z) \approx \tfrac{z}{2}\Big(1+\tanh\big[\sqrt{2/\pi}\,(z + 0.044715 z^3)\big]\Big)")
+                    r"\mathrm{FFN}(x) = \mathrm{GELU}(x W_1 + b_1)\, W_2 + b_2,\qquad \mathrm{GELU}(\chi) = \chi\,\Phi(\chi) \approx \tfrac{\chi}{2}\Big(1+\tanh\big[\sqrt{2/\pi}\,(\chi + 0.044715 \chi^3)\big]\Big)")
         expert = None
     else:
         if f["relu2"]:
@@ -556,7 +558,7 @@ def ffn(f):
             title, eq = "GeGLU", r"\mathrm{FFN}(x) = \big(\mathrm{GELU}(x W_1) \odot x W_3\big) W_2"
             prose = "A gated MLP with a GELU gate. Biases are omitted:"
         else:
-            title, eq = "SwiGLU", r"\mathrm{FFN}(x) = \big(\mathrm{SiLU}(x W_1) \odot x W_3\big) W_2,\qquad \mathrm{SiLU}(z) = z\,\sigma(z)"
+            title, eq = "SwiGLU", r"\mathrm{FFN}(x) = \big(\mathrm{SiLU}(x W_1) \odot x W_3\big) W_2,\qquad \mathrm{SiLU}(\chi) = \chi\,\sigma(\chi)"
             prose = "A gated MLP: $W_1, W_3 \\in \\mathbb{R}^{d_{\\text{model}}\\times d_{ff}}$, $W_2 \\in \\mathbb{R}^{d_{ff}\\times d_{\\text{model}}}$, with no biases:"
         d, ff = sv(f, "d"), sv(f, "ff")
         if ff:
@@ -575,7 +577,7 @@ def ffn(f):
         expert = title
     if not f["moe"]:
         return act
-    k = f["k"] if f["k"] else "k"
+    k = f["k"] if f["k"] else "k_{\\text{top}}"
     E = f"{f['E']:,}".replace(",", "{,}") if f["E"] else "E"
     score = r"\sigma(x\, e_j)" if f["sigmoid_router"] else r"\mathrm{softmax}_j(x\, W_r)"
     prose = (f"Each MoE layer holds ${E}$ expert FFNs ({expert}). A router scores them and sends each token to the top ${k}$."
@@ -677,9 +679,9 @@ def residual(f):
     if f["mhc"] and f["ihc"]:
         n = f["mhc_n"]
         out += block("Identity hyper-connections (iHC)",
-                     f"The residual stream is kept as $n = {n}$ parallel branches $R_1..R_{n}$. iHC Read RMSNorms the {n}-branch state and collapses it with one scalar gate per branch."
+                     f"The residual stream is kept as $n = {n}$ parallel branches $r_1..r_{n}$. iHC Read RMSNorms the {n}-branch state and collapses it with one scalar gate per branch."
                      " iHC Write adds the sublayer output to every branch with its own scalar gate. Unlike mHC there is no branch-mixing matrix $\\mathcal{H}^{\\text{res}}$:",
-                     rf"x^{{\text{{in}}}} = \sum_{{i=1}}^{{{n}}} \sigma(a_i)\, \mathrm{{RMSNorm}}(R)_i,\qquad R_i \leftarrow R_i + s_i\, F(x^{{\text{{in}}}}),\quad i = 1..{n}")
+                     rf"x^{{\text{{in}}}} = \sum_{{i=1}}^{{{n}}} \sigma(a_i)\, \mathrm{{RMSNorm}}(r)_i,\qquad r_i \leftarrow r_i + s_i\, F(x^{{\text{{in}}}}),\quad i = 1..{n}")
     elif f["mhc"]:
         n = f"n = {f['mhc_n']}" if f["mhc_n"] else "n"
         out += block("Manifold-constrained hyper-connections (mHC)",
@@ -689,11 +691,11 @@ def residual(f):
             out += [f"Before the final norm an mHC head mixes the {f['mhc_n']} streams back into one ({f['mhc_n']} to 1).", ""]
     if f["attnres"]:
         nb = f["attnres_n"]
-        extra = (f" The layers are grouped into {nb} blocks; $b_0$ is the token embedding and $b_i$ the summary of block $i$."
+        extra = (f" The layers are grouped into {nb} blocks; $m_0$ is the token embedding and $m_i$ the summary of block $i$."
                  " A final block AttnRes mixes all summaries before the last norm." if nb else "")
         out += block("Block attention residuals",
-                     "Each sublayer input is a learned softmax-weighted mix of the earlier block outputs $b_0..b_{j-1}$ (and the current partial sum), rather than their plain sum." + extra,
-                     r"h^{\text{in}}_{j} = \sum_{i<j} \alpha_{j,i}\, b_i,\qquad \alpha_{j,\cdot} = \mathrm{softmax}_i\big(w_j^{\top}\,\mathrm{RMSNorm}(b_i)\big)")
+                     "Each sublayer input is a learned softmax-weighted mix of the earlier block outputs $m_0..m_{j-1}$ (and the current partial sum), rather than their plain sum." + extra,
+                     r"h^{\text{in}}_{j} = \sum_{i<j} \alpha_{j,i}\, m_i,\qquad \alpha_{j,\cdot} = \mathrm{softmax}_i\big((q^{\text{res}}_j)^{\top}\,\mathrm{RMSNorm}(m_i)\big)")
     if f["gatedres"]:
         nb = f["gr_n"] or 4
         out += block("Gated residuals",
@@ -701,13 +703,13 @@ def residual(f):
                      rf"x^{{\text{{in}}}} = \sum_{{b=1}}^{{{nb}}} \sigma(g_b) \odot \mathrm{{RMSNorm}}(r_b),\qquad r_b \leftarrow r_b + s_b\, F(x^{{\text{{in}}}})")
     if f["looped"]:
         R = f["loop_R"]
-        Rtxt = (f"$R = {R}$" if isinstance(R, int) else f"$R \\in \\{{{R.replace('-', ',..,')}\\}}$") if R else "$R$"
-        prose = (f"The same block weights $\\theta$ are applied for {Rtxt} passes. Some models re-inject the input-stack output $e$ before each pass:")
+        Rtxt = (f"$P = {R}$" if isinstance(R, int) else f"$P \\in \\{{{R.replace('-', ',..,')}\\}}$") if R else "$P$"
+        prose = (f"The same block weights $\\theta$ are applied for {Rtxt} passes. Some models re-inject the input-stack output $\\eta$ before each pass:")
         if sv(f, "loopcond", True):
-            prose = (f"The same middle layers run for {Rtxt} passes. Before each pass the state is reset to state + input-stack output $e$."
-                     " Each middle layer's RMSNorm is conditioned on the loop index $r$ and pass count $R$ through a rank-256 adapter:")
+            prose = (f"The same middle layers run for {Rtxt} passes. Before each pass the state is reset to state + input-stack output $\\eta$."
+                     " Each middle layer's RMSNorm is conditioned on the loop index $p$ and pass count $P$ through a rank-256 adapter:")
         out += block("Looped (recurrent-depth) stack", prose,
-                     r"h^{[r]} = f_\theta\big(h^{[r-1]} (+\, e)\big),\quad r = 1..R,\qquad \text{block applications} = L_{\text{loop}} \times R")
+                     r"h^{[p]} = f_\theta\big(h^{[p-1]} (+\, \eta)\big),\quad p = 1..P,\qquad \text{block applications} = L_{\text{loop}} \times P")
     if sv(f, "ncp", True):
         out += block("Next concept prediction",
                      "An encoder produces token states $h^{\\text{enc}}_t$. Groups of 4 are mean-pooled into concepts; a predictor stack forecasts the next concept,"
@@ -789,13 +791,13 @@ def output(f):
     out = block("7. Unembedding and next-token probability", prose, *eqs)
     cap = sv(f, "softcap", True)
     if cap:
-        out += [f"Logits are soft-capped at $c = {cap}$ before the softmax:", "",
-                "$$", r"z \leftarrow c \tanh(z / c)", "$$", ""]
+        out += [f"Logits are soft-capped at $\\mathrm{{cap}} = {cap}$ before the softmax:", "",
+                "$$", r"z \leftarrow \mathrm{cap} \cdot \tanh(z / \mathrm{cap})", "$$", ""]
     out += ["Training minimizes next-token cross-entropy, $\\mathcal{L} = -\\frac{1}{T}\\sum_t \\log P(x_{t+1}\\mid x_{\\le t})$.", ""]
     if f["mtp"]:
         out += block("Multi-token prediction (MTP)",
                      "Extra lightweight heads predict tokens further ahead. During training they add an auxiliary loss. At inference they draft tokens for speculative decoding:",
-                     r"h'^{(k)}_t = \mathrm{Block}_k\big(W_k[\mathrm{RMSNorm}(h'^{(k-1)}_t);\, \mathrm{RMSNorm}(W_E[x_{t+k}])]\big),\qquad \mathcal{L} = \mathcal{L}_{\text{main}} + \frac{\lambda}{D}\sum_{k=1}^{D} \mathcal{L}^{(k)}_{\text{MTP}}")
+                     r"h'^{(\delta)}_t = \mathrm{Block}_\delta\big(W_\delta[\mathrm{RMSNorm}(h'^{(\delta-1)}_t);\, \mathrm{RMSNorm}(W_E[x_{t+\delta}])]\big),\qquad \mathcal{L} = \mathcal{L}_{\text{main}} + \frac{\lambda_{\text{MTP}}}{D_{\text{MTP}}}\sum_{\delta=1}^{D_{\text{MTP}}} \mathcal{L}^{(\delta)}_{\text{MTP}}")
     if f["encdec"]:
         out += ["This model splits its stack into a causal encoder and a decoder. The decoder's global attention reads K/V computed from the final encoder states.", ""]
     return out
@@ -813,7 +815,14 @@ def render(m, spec=None):
          f"Notation follows [Inside the Transformer]({REF}). $h^{{(\\ell)}} \\in \\mathbb{{R}}^{{T\\times d_{{\\text{{model}}}}}}$ is the residual stream"
          " after layer $\\ell$, $\\bar h$ its normalized copy, $n_h$ the number of query heads, $n_{kv}$ the number of key/value heads,"
          " $d_h$ the head width, and $|V|$ the vocabulary size." + ctx, ""]
+    L += ["**How to read this overview.** Each numbered section follows one stage of the forward pass, in the order a token"
+          " meets it. Under each group of equations, a *where* list names every symbol the first time it appears, and a"
+          " *Why this design* note explains what problem the component solves. The flowchart below redraws the"
+          " architecture diagram as the path a token takes through the model.", ""]
     L += spec_table(f)
+    L += ["### Layer flow (from the diagram)", "",
+          "Solid arrows are the main data path; dotted arrows are residual (skip) connections or side paths.", "",
+          "```mermaid"] + flowchart(f, m, sv) + ["```", ""]
     L += embedding(f)
     L += normalization(f)
     core = attention_core(f)
@@ -833,7 +842,7 @@ def render(m, spec=None):
     L += schedule(f)
     L += output(f)
     L += [END]
-    return "\n".join(L)
+    return "\n".join(annotate(L))
 
 
 def insert(readme, section):

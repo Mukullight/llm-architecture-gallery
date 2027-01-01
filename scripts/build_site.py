@@ -5,7 +5,7 @@
 index.html shows 2024, 2025 and 2026 as month calendars (only months that had a
 release), with 2019 in its own block. Each day that had a release links to that architecture's page (a day
 with several releases opens a small list). Every architecture page renders the
-folder's README.md in the browser: marked for Markdown, KaTeX for the math
+folder's README.md in the browser: marked for Markdown, KaTeX for the math, Mermaid for the layer flowcharts
 overview section only, so dollar amounts elsewhere in the text stay plain.
 """
 import glob
@@ -121,6 +121,8 @@ article h2{margin-top:34px;padding-bottom:6px;border-bottom:1px solid var(--line
 article h3{margin-top:26px}
 article code{background:var(--card);border:1px solid var(--line);border-radius:4px;padding:0 4px;font-size:90%}
 .katex-display{overflow-x:auto;overflow-y:hidden;padding:4px 0}
+.flow{overflow-x:auto;margin:14px 0;padding:14px;border:1px solid var(--line);border-radius:10px;background:var(--card);text-align:center}
+.flow svg{max-width:100%;height:auto}
 """
 
 
@@ -324,6 +326,15 @@ out=out.replace(/@@M(\\d+)@@/g,(_,k)=>{{const [e,d]=math[+k];
   try{{return katex.renderToString(e,{{displayMode:d,throwOnError:false}})}}catch(x){{return e}}}});
 const doc=document.getElementById("doc");doc.innerHTML=out;
 doc.querySelectorAll('a[href^="http"]').forEach(a=>{{a.target="_blank";a.rel="noopener"}});
+doc.querySelectorAll("pre > code.language-mermaid").forEach(c=>{{
+  const d=document.createElement("div");d.className="flow mermaid";d.textContent=c.textContent;c.parentElement.replaceWith(d)}});
+</script>
+<script type="module">
+import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs";
+const dark=(document.documentElement.dataset.theme||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"))==="dark";
+mermaid.initialize({{startOnLoad:false,theme:dark?"dark":"neutral",securityLevel:"strict",flowchart:{{htmlLabels:true,curve:"basis"}}}});
+await mermaid.run({{querySelector:".mermaid"}});
+document.body.dataset.mermaid="done";
 </script></body></html>
 """
 

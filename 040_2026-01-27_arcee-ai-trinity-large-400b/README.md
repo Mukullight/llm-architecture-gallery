@@ -36,6 +36,8 @@
 
 Notation follows [Inside the Transformer](https://factity.github.io/safe-ai/interp_test). $h^{(\ell)} \in \mathbb{R}^{T\times d_{\text{model}}}$ is the residual stream after layer $\ell$, $\bar h$ its normalized copy, $n_h$ the number of query heads, $n_{kv}$ the number of key/value heads, $d_h$ the head width, and $|V|$ the vocabulary size. The numbers below are read off this model's architecture diagram.
 
+**How to read this overview.** Each numbered section follows one stage of the forward pass, in the order a token meets it. Under each group of equations, a *where* list names every symbol the first time it appears, and a *Why this design* note explains what problem the component solves. The flowchart below redraws the architecture diagram as the path a token takes through the model.
+
 | Quantity | Value |
 |---|---|
 | $d_{\text{model}}$ (embedding width) | 3,072 |
@@ -56,6 +58,42 @@ From the architecture diagram:
 - First 6 blocks use a dense FFN with hidden size 12,288
 - 1 shared + 4 of 256 routed experts active per token, about 13B of 400B parameters
 
+### Layer flow (from the diagram)
+
+Solid arrows are the main data path; dotted arrows are residual (skip) connections or side paths.
+
+```mermaid
+flowchart TB
+  IN("Tokenized text") --> EMB["Token embedding<br/>200k × 3,072"]
+  subgraph BLK["Decoder block × 60"]
+    direction TB
+    N1["Pre-RMSNorm 1"]
+    M1a["Gated grouped-query attention<br/>48 heads<br/>QK-Norm, RoPE / NoPE<br/>local (sliding window)"]
+    N1 -- "3 of every 4 layers" --> M1a
+    M1b["Gated grouped-query attention<br/>48 heads<br/>QK-Norm, RoPE / NoPE<br/>global (full context)"]
+    N1 -- "every 4th layer" --> M1b
+    P1["Post-RMSNorm 1"]
+    M1a --> P1
+    M1b --> P1
+    A1(("⊕"))
+    P1 --> A1
+    N2["Pre-RMSNorm 2"]
+    F1["MoE (SwiGLU experts)<br/>4 of 256 routed + 1 shared<br/>expert width 3,072<br/>layers 1–6: dense FFN (12,288)"]
+    N2 --> F1
+    P2["Post-RMSNorm 2"]
+    F1 --> P2
+    A2(("⊕"))
+    P2 --> A2
+    A1 --> N2
+    A1 -. residual .-> A2
+  end
+  EMB --> N1
+  EMB -. residual .-> A1
+  A2 --> FN["Final RMSNorm"]
+  FN --> OUT["Linear output layer<br/>→ 200k logits"]
+  OUT --> P("softmax → next-token probabilities")
+```
+
 ### 1. Token embedding
 
 Each token id $x_t$ selects one row of the learned embedding matrix. No position vector is added here; position enters inside attention. Here $|V| \approx$ 200k and $d_{\text{model}} = 3{,}072$.
@@ -64,6 +102,17 @@ $$
 h^{(0)}_t = W_E[x_t] \in \mathbb{R}^{d_{\text{model}}}, \qquad W_E \in \mathbb{R}^{|V| \times d_{\text{model}}}
 $$
 
+where
+
+- $h^{(\ell)}$: residual stream (hidden state) after layer $\ell$; $h^{(0)}$ is the embedding output
+- $W_E$: token embedding matrix, one learned row per vocabulary entry
+- $x_t$: id of the token at position $t$
+- $\mathbb{R}$: real numbers; $\mathbb{R}^{a\times b}$ is a real $a\times b$ matrix
+- $d_{\text{model}}$: model width: the length of every residual-stream vector
+- $|V|$: vocabulary size
+
+**Why this design:** A lookup table is the cheapest way to turn a discrete id into a vector the network can add and multiply. Everything downstream only ever sees these vectors, so the embedding width sets the size of every later layer.
+
 ### 2. Normalization: RMSNorm
 
 RMSNorm drops the mean subtraction and the bias. It rescales each token vector by its root mean square:
@@ -71,6 +120,19 @@ RMSNorm drops the mean subtraction and the bias. It rescales each token vector b
 $$
 \mathrm{RMSNorm}(x) = \gamma \odot \frac{x}{\sqrt{\tfrac{1}{d}\sum_{i=1}^{d} x_i^2 + \varepsilon}}
 $$
+
+where
+
+- $\mathrm{RMSNorm}$: root-mean-square normalization (section 2)
+- $x$: input vector of the function (a token's hidden state)
+- $\gamma$: learned per-channel gain (scale) of the norm
+- $\odot$: element-wise (Hadamard) product
+- $d$: width of the vector being normalized or mixed (here $d_{\text{model}}$)
+- $i$: index: attention head, vector component or residual branch, depending on the equation
+- $x_i$: the $i$-th component of $x$
+- $\varepsilon$: small constant that avoids division by zero
+
+**Why this design:** RMSNorm keeps only the rescaling part of LayerNorm. It costs less, has no bias, and in practice trains as stably, which is why nearly every modern decoder uses it.
 
 ### 3. Attention: GQA (grouped-query attention)
 
@@ -88,6 +150,29 @@ $$
 O_i = \mathrm{softmax}(S_i)\, V_{g(i)},\qquad \mathrm{Attn}(\bar h) = [O_1;\dots;O_{n_h}]\, W^O
 $$
 
+where
+
+- $Q_i$: queries of head $i$ (one $d_h$-wide row per token)
+- $\bar h$: normalized copy of the residual stream, the input a sublayer actually reads
+- $W^Q_i, W^K, W^V$: learned query / key / value projections, $d_{\text{model}} \times d_h$ each
+- $K_{g(i)}$: keys read by query head $i$
+- $g(i)$: index of the KV head that query head $i$ shares
+- $V_{g(i)}$: values read by query head $i$
+- $d_h$: width of one attention head
+- $S_i$: attention scores (logits) of head $i$, one per query-key pair
+- ${}^{\top}$: transpose
+- $M$: causal mask: $0$ where the key is not in the future ($s \le t$), $-\infty$ otherwise
+- $s$: position of an earlier token (a key position), $s \le t$
+- $t$: position of the current token (the query position)
+- $O_i$: output of head $i$: attention-weighted sum of values
+- $\mathrm{softmax}$: exponentiates scores and normalizes them to weights that sum to 1
+- $\mathrm{Attn}$: the attention sublayer
+- $[\,\cdot\,;\cdot\,]$: concatenation of the head outputs
+- $n_h$: number of query heads
+- $W^O$: output projection that maps the concatenated heads back to $d_{\text{model}}$
+
+**Why this design:** Grouped-query attention sits between MHA and MQA: groups of query heads share one KV head, so the KV cache shrinks by $n_h / n_{kv}$ while quality stays close to full multi-head attention.
+
 #### Position: RoPE
 
 RoPE rotates each 2-D pair of query/key channels by an angle proportional to the position. The score $q_t^\top k_s$ then depends only on the offset $t-s$:
@@ -96,7 +181,16 @@ $$
 \mathrm{RoPE}(x, t)_{[2j,2j+1]} = \begin{pmatrix}\cos t\theta_j & -\sin t\theta_j\\ \sin t\theta_j & \cos t\theta_j\end{pmatrix}\begin{pmatrix}x_{2j}\\x_{2j+1}\end{pmatrix},\qquad \theta_j = b^{-2j/d_h}
 $$
 
+where
+
+- $\mathrm{RoPE}$: rotary position embedding (rotates channel pairs by a position-dependent angle)
+- $j$: index: channel pair, expert, block, hash table or update step, depending on the equation
+- $\theta_j$: rotation frequency of channel pair $j$
+- $b$: RoPE base (sets the range of rotation frequencies)
+
 NoPE layers skip the rotation entirely. Their attention learns position only from the causal mask.
+
+**Why this design:** Rotating queries and keys makes their dot product depend on the distance $t-s$ rather than on absolute positions, so the same weights work at every position and attention naturally favours relative offsets.
 
 #### QK-Norm
 
@@ -106,6 +200,14 @@ $$
 q \leftarrow \mathrm{RMSNorm}(q),\qquad k \leftarrow \mathrm{RMSNorm}(k)
 $$
 
+where
+
+- $q$: query vector of one head
+- $\leftarrow$: is replaced by (an in-place update)
+- $k$: key vector of one head
+
+**Why this design:** Normalizing queries and keys bounds the attention logits, which prevents a few huge scores from saturating the softmax and keeps large-scale training stable.
+
 #### Sliding-window attention
 
 In a 3:1 pattern, 3 sliding-window layers precede each global layer. Sliding-window layers mask every key more than $w$ positions back:
@@ -113,6 +215,13 @@ In a 3:1 pattern, 3 sliding-window layers precede each global layer. Sliding-win
 $$
 M^{\text{local}}_{ts} = \begin{cases} 0 & t - w < s \le t \\ -\infty & \text{otherwise}\end{cases}
 $$
+
+where
+
+- $M^{\text{local}}$: sliding-window mask: keeps only the last $w$ keys
+- $w$: sliding-window size in tokens
+
+**Why this design:** Most useful context is local. Restricting most layers to a window of $w$ tokens keeps their cost and cache constant in the context length, while the few global layers still connect distant tokens.
 
 #### Output gate (gated attention)
 
@@ -122,13 +231,31 @@ $$
 \tilde O_i = O_i \odot \sigma(\bar h\, W^{G}_i),\qquad \mathrm{Attn}(\bar h) = [\tilde O_1;\dots;\tilde O_{n_h}]\,W^O
 $$
 
+where
+
+- $\tilde O_i$: head output after the sigmoid gate
+- $\sigma(\cdot)$: logistic sigmoid, $\sigma(a) = 1/(1+e^{-a})$, squashing a gate into $(0,1)$
+- $W^{G}_i$: gate projection of head $i$
+
+**Why this design:** The gate lets each head switch its output off for tokens where it is not useful. This adds a cheap non-linearity and removes the need for heads to dump attention on a dummy token.
+
 ### 4. Feed-forward: SwiGLU
 
 A gated MLP: $W_1, W_3 \in \mathbb{R}^{d_{\text{model}}\times d_{ff}}$, $W_2 \in \mathbb{R}^{d_{ff}\times d_{\text{model}}}$, with no biases. Here $d_{\text{model}} = 3{,}072$, $d_{ff} = 12{,}288$. It is used in the first 6 layers, before the MoE layers begin. In formula form:
 
 $$
-\mathrm{FFN}(x) = \big(\mathrm{SiLU}(x W_1) \odot x W_3\big) W_2,\qquad \mathrm{SiLU}(z) = z\,\sigma(z)
+\mathrm{FFN}(x) = \big(\mathrm{SiLU}(x W_1) \odot x W_3\big) W_2,\qquad \mathrm{SiLU}(\chi) = \chi\,\sigma(\chi)
 $$
+
+where
+
+- $\mathrm{FFN}$: feed-forward network (section 4)
+- $\mathrm{SiLU}$: sigmoid-weighted linear unit, $\chi\,\sigma(\chi)$
+- $W_1, W_3$: up (and gate) projections, $d_{\text{model}} \to d_{ff}$
+- $W_2$: down projection, $d_{ff} \to d_{\text{model}}$
+- $\chi$: argument of the activation function
+
+**Why this design:** The gate branch decides, per hidden unit, how much of the up-projection passes through. Gated MLPs consistently beat plain ones at the same parameter count.
 
 ### 4b. Mixture of experts
 
@@ -142,6 +269,19 @@ $$
 \mathrm{MoE}(x) = \sum_{j\in\mathcal{T}} g_j\, \mathrm{FFN}_j(x) + \mathrm{FFN}_{\text{shared}}(x)
 $$
 
+where
+
+- $s_j$: router score of expert $j$
+- $W_r$: router weight matrix
+- $\mathcal{T}$: set of experts chosen for the token
+- $\mathrm{TopK}$: keeps the highest-scoring entries
+- $g_j$: gate weight of chosen expert $j$ (normalized router score)
+- $\mathrm{MoE}$: mixture-of-experts layer (section 4b)
+- $\mathrm{FFN}_j$: routed expert $j$ (a small FFN)
+- $\mathrm{FFN}_{\text{shared}}$: shared expert(s) that process every token
+
+**Why this design:** An MoE layer stores many expert FFNs but runs only $k$ of them per token, so total capacity grows with $E$ while compute per token stays close to that of one small FFN. A shared expert learns what every token needs, leaving the routed experts free to specialise.
+
 ### 5. Decoder block and residual stream
 
 $\mathrm{Mix}$ is the layer's token mixer from section 3. Sandwich norm: each sublayer is normalized both before and after, then added to the residual stream:
@@ -150,6 +290,15 @@ $$
 u^{(\ell)} = h^{(\ell-1)} + \mathrm{Norm}\big(\mathrm{Mix}(\mathrm{Norm}(h^{(\ell-1)}))\big),\qquad h^{(\ell)} = u^{(\ell)} + \mathrm{Norm}\big(\mathrm{MoE}(\mathrm{Norm}(u^{(\ell)}))\big)
 $$
 
+where
+
+- $u^{(\ell)}$: residual stream after the token mixer and before the feed-forward sublayer
+- $\ell$: layer index
+- $\mathrm{Norm}$: the model's normalization layer (RMSNorm unless stated otherwise)
+- $\mathrm{Mix}$: the layer's token mixer (attention or a recurrent mixer, section 3)
+
+**Why this design:** The residual stream is a running sum that every sublayer reads from and writes to. Adding outputs instead of replacing the state keeps a direct gradient path from the loss to every layer, and normalizing the sublayer inputs (pre-norm) keeps deep stacks stable.
+
 ### 6. Layer stack
 
 Layer mix: **45 sliding-window + 15 global**. With a 3:1 ratio, layer $\ell$ uses global/full attention when $\ell \bmod 4 = 0$, and the cheaper mixer otherwise.
@@ -157,6 +306,11 @@ Layer mix: **45 sliding-window + 15 global**. With a 3:1 ratio, layer $\ell$ use
 $$
 h^{(60)} = \big(\mathrm{Block}_{60} \circ \cdots \circ \mathrm{Block}_1\big)\big(h^{(0)}\big)
 $$
+
+where
+
+- $\mathrm{Block}_\ell$: decoder block $\ell$
+- $\circ$: function composition (apply right to left)
 
 KV cache per token (from the gallery's memory calculator): 122,880 cached values over all layers, 240 KiB in bf16.
 
@@ -168,7 +322,20 @@ $$
 z = \mathrm{RMSNorm}\big(h^{(L)}_t\big)\, W_U \in \mathbb{R}^{|V|},\qquad P(x_{t+1} = v \mid x_{\le t}) = \frac{e^{z_v/\tau}}{\sum_{u} e^{z_u/\tau}}
 $$
 
+where
+
+- $z$: vector of vocabulary logits
+- $L$: number of decoder layers
+- $W_U$: unembedding (output) matrix, $d_{\text{model}} \times |V|$
+- $P(x_{t+1} = v)$: probability of the next token
+- $v$: a vocabulary entry
+- $u$: summation index over the vocabulary
+- $e$: Euler's number (base of the natural exponential)
+- $\tau$: sampling temperature (lower is more deterministic)
+
 Training minimizes next-token cross-entropy, $\mathcal{L} = -\frac{1}{T}\sum_t \log P(x_{t+1}\mid x_{\le t})$.
+
+**Why this design:** Projecting onto the vocabulary and applying softmax turns the final hidden state into a probability for every possible next token. Training pushes up the probability of the token that actually came next.
 
 <!-- math-overview:end -->
 

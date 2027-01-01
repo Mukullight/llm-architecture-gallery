@@ -38,6 +38,8 @@
 
 Notation follows [Inside the Transformer](https://factity.github.io/safe-ai/interp_test). $h^{(\ell)} \in \mathbb{R}^{T\times d_{\text{model}}}$ is the residual stream after layer $\ell$, $\bar h$ its normalized copy, $n_h$ the number of query heads, $n_{kv}$ the number of key/value heads, $d_h$ the head width, and $|V|$ the vocabulary size. The numbers below are read off this model's architecture diagram.
 
+**How to read this overview.** Each numbered section follows one stage of the forward pass, in the order a token meets it. Under each group of equations, a *where* list names every symbol the first time it appears, and a *Why this design* note explains what problem the component solves. The flowchart below redraws the architecture diagram as the path a token takes through the model.
+
 | Quantity | Value |
 |---|---|
 | $d_{\text{model}}$ (embedding width) | 3,072 |
@@ -58,6 +60,47 @@ From the architecture diagram:
 - 3 residual streams with pre-RMSNorm
 - Shortcut latent MoE: routed path 3,072 to 768, 10 of 512 experts (width 4,096), RMSNorm, up-projected back; 1 shared expert (4,096) on the post-mixer input; clamped squared ReLU; dense FFN 3,072 to 12,288; 6.7B of 95.2B active
 
+### Layer flow (from the diagram)
+
+Solid arrows are the main data path; dotted arrows are residual (skip) connections or side paths.
+
+```mermaid
+flowchart TB
+  IN("Tokenized text") --> EMB["Token embedding<br/>262,144 × 3,072"]
+  subgraph BLK["Decoder block × 40"]
+    direction TB
+    R1["mHC pre<br/>3 streams → 1"]
+    N1["RMSNorm 1"]
+    R1 --> N1
+    M1a["Gated DeltaProduct"]
+    N1 -- "most layers" --> M1a
+    M1b["Multi-query attention<br/>NoPE, sparse (indexer top-k)"]
+    N1 -- "some layers" --> M1b
+    A1(["mHC post<br/>+ residual"])
+    M1a --> A1
+    M1b --> A1
+    R2["mHC pre<br/>3 streams → 1"]
+    N2["RMSNorm 2"]
+    R2 --> N2
+    F1["LatentMoE (ReLU² MLP experts)<br/>10 of 512 routed + 1 shared<br/>expert width 4,096<br/>latent width 768"]
+    N2 --> F1
+    A2(["mHC post<br/>+ residual"])
+    F1 --> A2
+    A1 --> R2
+    A1 -. residual .-> A2
+    SC["Shortcut MoE"]
+    A1 -.-> SC
+    SC -.-> A2
+  end
+  EMB --> R1
+  EMB -. residual .-> A1
+  A2 --> HD["mHC head (3 → 1)"]
+  HD --> FN["Final RMSNorm"]
+  FN --> OUT["Linear output layer<br/>→ 262,144 logits"]
+  OUT --> P("softmax → next-token probabilities")
+  FN -.-> MTP["MTP / draft head<br/>predicts tokens further ahead"]
+```
+
 ### 1. Token embedding
 
 Each token id $x_t$ selects one row of the learned embedding matrix. No position vector is added here; position enters inside attention. Here $|V| \approx$ 262,144 and $d_{\text{model}} = 3{,}072$.
@@ -66,6 +109,17 @@ $$
 h^{(0)}_t = W_E[x_t] \in \mathbb{R}^{d_{\text{model}}}, \qquad W_E \in \mathbb{R}^{|V| \times d_{\text{model}}}
 $$
 
+where
+
+- $h^{(\ell)}$: residual stream (hidden state) after layer $\ell$; $h^{(0)}$ is the embedding output
+- $W_E$: token embedding matrix, one learned row per vocabulary entry
+- $x_t$: id of the token at position $t$
+- $\mathbb{R}$: real numbers; $\mathbb{R}^{a\times b}$ is a real $a\times b$ matrix
+- $d_{\text{model}}$: model width: the length of every residual-stream vector
+- $|V|$: vocabulary size
+
+**Why this design:** A lookup table is the cheapest way to turn a discrete id into a vector the network can add and multiply. Everything downstream only ever sees these vectors, so the embedding width sets the size of every later layer.
+
 ### 2. Normalization: RMSNorm
 
 RMSNorm drops the mean subtraction and the bias. It rescales each token vector by its root mean square:
@@ -73,6 +127,19 @@ RMSNorm drops the mean subtraction and the bias. It rescales each token vector b
 $$
 \mathrm{RMSNorm}(x) = \gamma \odot \frac{x}{\sqrt{\tfrac{1}{d}\sum_{i=1}^{d} x_i^2 + \varepsilon}}
 $$
+
+where
+
+- $\mathrm{RMSNorm}$: root-mean-square normalization (section 2)
+- $x$: input vector of the function (a token's hidden state)
+- $\gamma$: learned per-channel gain (scale) of the norm
+- $\odot$: element-wise (Hadamard) product
+- $d$: width of the vector being normalized or mixed (here $d_{\text{model}}$)
+- $i$: index: attention head, vector component or residual branch, depending on the equation
+- $x_i$: the $i$-th component of $x$
+- $\varepsilon$: small constant that avoids division by zero
+
+**Why this design:** RMSNorm keeps only the rescaling part of LayerNorm. It costs less, has no bias, and in practice trains as stably, which is why nearly every modern decoder uses it.
 
 ### 3. Token mixers
 
@@ -94,9 +161,33 @@ $$
 O_i = \mathrm{softmax}(S_i)\, V_{1},\qquad \mathrm{Attn}(\bar h) = [O_1;\dots;O_{n_h}]\, W^O
 $$
 
+where
+
+- $Q_i$: queries of head $i$ (one $d_h$-wide row per token)
+- $\bar h$: normalized copy of the residual stream, the input a sublayer actually reads
+- $W^Q_i, W^K, W^V$: learned query / key / value projections, $d_{\text{model}} \times d_h$ each
+- $K_{g(i)}$: keys read by query head $i$
+- $V_{g(i)}$: values read by query head $i$
+- $d_h$: width of one attention head
+- $S_i$: attention scores (logits) of head $i$, one per query-key pair
+- ${}^{\top}$: transpose
+- $M$: causal mask: $0$ where the key is not in the future ($s \le t$), $-\infty$ otherwise
+- $s$: position of an earlier token (a key position), $s \le t$
+- $t$: position of the current token (the query position)
+- $O_i$: output of head $i$: attention-weighted sum of values
+- $\mathrm{softmax}$: exponentiates scores and normalizes them to weights that sum to 1
+- $\mathrm{Attn}$: the attention sublayer
+- $[\,\cdot\,;\cdot\,]$: concatenation of the head outputs
+- $n_h$: number of query heads
+- $W^O$: output projection that maps the concatenated heads back to $d_{\text{model}}$
+
+**Why this design:** Sharing one key/value head across all query heads makes the KV cache $n_h$ times smaller and decoding faster, at a small cost in quality.
+
 #### Position: NoPE
 
 The attention layers add no positional signal. Order comes only from the causal mask $M$.
+
+**Why this design:** Without explicit positions, the causal mask alone still tells a token what came before it. Dropping positional signals can help a model generalize to contexts longer than it was trained on.
 
 #### Sparse attention (indexer + top-k)
 
@@ -106,7 +197,22 @@ $$
 I_{t,s} = \sum_{j=1}^{H_I} w_{t,j}\,\mathrm{ReLU}\big(q^{I}_{t,j}\cdot k^{I}_{s}\big),\qquad \mathcal{S}_t = \mathrm{TopK}_s(I_{t,s}),\qquad o_t = \sum_{s \in \mathcal{S}_t} \mathrm{softmax}_s(S_{ts})\, v_s
 $$
 
+where
+
+- $I_{t,s}$: indexer score: how relevant key $s$ looks to query $t$
+- $j$: index: channel pair, expert, block, hash table or update step, depending on the equation
+- $H_I$: number of indexer heads
+- $w_{t,j}$: weight of indexer head $j$ for query $t$
+- $\mathrm{ReLU}$: rectified linear unit, $\max(0,\cdot)$
+- $I$: identity matrix
+- $q^{I}_{t,j}, k^{I}_{s}$: small indexer query and key
+- $\mathcal{S}_t$: set of key positions selected for query $t$
+- $\mathrm{TopK}$: keeps the highest-scoring entries
+- $o_t$: attention (or memory read-out) output of token $t$
+
 Several consecutive layers reuse the same selected set $\mathcal{S}_t$, so the indexer runs only once per group.
+
+**Why this design:** Only a small fraction of past tokens matter for any one query. A cheap indexer finds them, so the expensive attention runs over $k$ tokens instead of the whole context.
 
 #### Token mixer: Gated DeltaProduct
 
@@ -120,6 +226,19 @@ $$
 S_t = S_{t,n_r},\qquad o_t = S_t\, q_t
 $$
 
+where
+
+- $\alpha_t$: decay gate: how much old memory survives
+- $a_t$: data-dependent decay of the state, between 0 and 1
+- $S_t$: recurrent state matrix ($d_k \times d_v$) that replaces the KV cache
+- $S_{t,j}$: state after the $j$-th Householder update of token $t$
+- $\beta_t$: write strength of the delta-rule update
+- $k_t$: key of token $t$ (where to write in the state)
+- $n_r$: number of Householder (delta-rule) steps per token
+- $q_t$: query of token $t$ (what to read from the state)
+
+**Why this design:** Several Householder updates per token make the state transition more expressive than one rank-1 update, which improves state tracking at a modest extra cost.
+
 ### 4. Feed-forward: ReLU² MLP
 
 An ungated MLP with a squared ReLU. Here $d_{\text{model}} = 3{,}072$, $d_{ff} = 12{,}288$. In formula form:
@@ -127,6 +246,14 @@ An ungated MLP with a squared ReLU. Here $d_{\text{model}} = 3{,}072$, $d_{ff} =
 $$
 \mathrm{FFN}(x) = \big(\max(0,\, x W_1)\big)^2\, W_2
 $$
+
+where
+
+- $\mathrm{FFN}$: feed-forward network (section 4)
+- $W_1, W_3$: up (and gate) projections, $d_{\text{model}} \to d_{ff}$
+- $W_2$: down projection, $d_{ff} \to d_{\text{model}}$
+
+**Why this design:** Squared ReLU is cheap, produces very sparse activations, and trains well without a separate gate projection.
 
 ### 4b. Mixture of experts
 
@@ -140,6 +267,22 @@ $$
 \mathrm{MoE}(x) = \Big(\sum_{j\in\mathcal{T}} g_j\, \mathrm{FFN}_j(x W_{\downarrow})\Big) W_{\uparrow} + \mathrm{FFN}_{\text{shared}}(x),\qquad W_{\downarrow} \in \mathbb{R}^{d_{\text{model}}\times d_{\ell}}
 $$
 
+where
+
+- $s_j$: router score of expert $j$
+- $\sigma(\cdot)$: logistic sigmoid, $\sigma(a) = 1/(1+e^{-a})$, squashing a gate into $(0,1)$
+- $e_j$: learned router vector of expert $j$
+- $\mathcal{T}$: set of experts chosen for the token
+- $g_j$: gate weight of chosen expert $j$ (normalized router score)
+- $\mathrm{MoE}$: mixture-of-experts layer (section 4b)
+- $\mathrm{FFN}_j$: routed expert $j$ (a small FFN)
+- $W_{\downarrow}, W_{\uparrow}$: down- and up-projection around the latent experts
+- $\mathrm{FFN}_{\text{shared}}$: shared expert(s) that process every token
+- $d_{\ell}$: latent width the routed experts run in
+- $\ell$: layer index
+
+**Why this design:** An MoE layer stores many expert FFNs but runs only $k$ of them per token, so total capacity grows with $E$ while compute per token stays close to that of one small FFN. A shared expert learns what every token needs, leaving the routed experts free to specialise.
+
 ### 5. Decoder block and residual stream
 
 $\mathrm{Mix}$ is the layer's token mixer from section 3. Pre-norm: each sublayer reads a normalized copy of the residual stream and adds its output back:
@@ -147,6 +290,13 @@ $\mathrm{Mix}$ is the layer's token mixer from section 3. Pre-norm: each sublaye
 $$
 u^{(\ell)} = h^{(\ell-1)} + \mathrm{Mix}\big(\mathrm{RMSNorm}(h^{(\ell-1)})\big),\qquad h^{(\ell)} = u^{(\ell)} + \mathrm{MoE}\big(\mathrm{RMSNorm}(u^{(\ell)})\big)
 $$
+
+where
+
+- $u^{(\ell)}$: residual stream after the token mixer and before the feed-forward sublayer
+- $\mathrm{Mix}$: the layer's token mixer (attention or a recurrent mixer, section 3)
+
+**Why this design:** The residual stream is a running sum that every sublayer reads from and writes to. Adding outputs instead of replacing the state keeps a direct gradient path from the loss to every layer, and normalizing the sublayer inputs (pre-norm) keeps deep stacks stable.
 
 ### Shortcut MoE
 
@@ -156,6 +306,13 @@ $$
 h^{(\ell)} = \mathrm{DenseSublayers}\big(h^{(\ell-1)}\big) + \mathrm{MoE}\big(\mathrm{RMSNorm}(h^{\text{mid}})\big)
 $$
 
+where
+
+- $\mathrm{DenseSublayers}$: the block's attention and dense-FFN sublayers
+- $h^{\text{mid}}$: residual stream part-way through the block
+
+**Why this design:** Starting the MoE early and adding its result late lets its expert communication overlap with the dense sublayers, which hides most of the MoE latency.
+
 ### Manifold-constrained hyper-connections (mHC)
 
 The residual stream widens to $n = 3$ parallel streams $H \in \mathbb{R}^{n\times d}$. Learned maps read from the streams, write to them, and mix them. The mixing matrix is kept doubly stochastic (Sinkhorn), so the signal norm stays stable:
@@ -164,7 +321,16 @@ $$
 H^{(\ell)} = \mathcal{H}^{\text{res}}_\ell\, H^{(\ell-1)} + (\mathcal{H}^{\text{post}}_\ell)^{\top}\, F\big(\mathcal{H}^{\text{pre}}_\ell H^{(\ell-1)}\big),\qquad \mathcal{H}^{\text{res}}_\ell \in \text{Birkhoff polytope}
 $$
 
+where
+
+- $H^{(\ell)}$: the $n$ parallel residual streams after layer $\ell$
+- $\mathcal{H}^{\text{res}}_\ell$: stream-mixing matrix (doubly stochastic)
+- $\mathcal{H}^{\text{pre}}_\ell, \mathcal{H}^{\text{post}}_\ell$: maps that read the sublayer input from the streams and write its output back
+- $F, F_\ell$: a sublayer function (attention, mixer or FFN/MoE)
+
 Before the final norm an mHC head mixes the 3 streams back into one (3 to 1).
+
+**Why this design:** Widening the residual stream into several streams increases its capacity. Constraining the mixing matrix to be doubly stochastic stops the signal from growing or shrinking across many layers.
 
 ### 6. Layer stack
 
@@ -173,6 +339,11 @@ Layer mix: **40 blocks (32 Gated DeltaProduct + 8 sparse MQA). 28 use shortcut l
 $$
 h^{(40)} = \big(\mathrm{Block}_{40} \circ \cdots \circ \mathrm{Block}_1\big)\big(h^{(0)}\big)
 $$
+
+where
+
+- $\mathrm{Block}_\ell$: decoder block $\ell$
+- $\circ$: function composition (apply right to left)
 
 KV cache per token (from the gallery's memory calculator): 5,120 cached values over all layers, 10 KiB in bf16.
 
@@ -186,15 +357,41 @@ $$
 z = \mathrm{RMSNorm}\big(h^{(L)}_t\big)\, W_U \in \mathbb{R}^{|V|},\qquad P(x_{t+1} = v \mid x_{\le t}) = \frac{e^{z_v/\tau}}{\sum_{u} e^{z_u/\tau}}
 $$
 
+where
+
+- $z$: vector of vocabulary logits
+- $L$: number of decoder layers
+- $W_U$: unembedding (output) matrix, $d_{\text{model}} \times |V|$
+- $P(x_{t+1} = v)$: probability of the next token
+- $v$: a vocabulary entry
+- $u$: summation index over the vocabulary
+- $e$: Euler's number (base of the natural exponential)
+- $\tau$: sampling temperature (lower is more deterministic)
+
 Training minimizes next-token cross-entropy, $\mathcal{L} = -\frac{1}{T}\sum_t \log P(x_{t+1}\mid x_{\le t})$.
+
+**Why this design:** Projecting onto the vocabulary and applying softmax turns the final hidden state into a probability for every possible next token. Training pushes up the probability of the token that actually came next.
 
 ### Multi-token prediction (MTP)
 
 Extra lightweight heads predict tokens further ahead. During training they add an auxiliary loss. At inference they draft tokens for speculative decoding:
 
 $$
-h'^{(k)}_t = \mathrm{Block}_k\big(W_k[\mathrm{RMSNorm}(h'^{(k-1)}_t);\, \mathrm{RMSNorm}(W_E[x_{t+k}])]\big),\qquad \mathcal{L} = \mathcal{L}_{\text{main}} + \frac{\lambda}{D}\sum_{k=1}^{D} \mathcal{L}^{(k)}_{\text{MTP}}
+h'^{(\delta)}_t = \mathrm{Block}_\delta\big(W_\delta[\mathrm{RMSNorm}(h'^{(\delta-1)}_t);\, \mathrm{RMSNorm}(W_E[x_{t+\delta}])]\big),\qquad \mathcal{L} = \mathcal{L}_{\text{main}} + \frac{\lambda_{\text{MTP}}}{D_{\text{MTP}}}\sum_{\delta=1}^{D_{\text{MTP}}} \mathcal{L}^{(\delta)}_{\text{MTP}}
 $$
+
+where
+
+- $h'^{(\delta)}_t$: hidden state of MTP depth $\delta$
+- $\delta$: MTP depth: how many tokens ahead this module predicts
+- $\mathrm{Block}_\delta$: the MTP module's transformer block
+- $W_\delta$: projection merging the previous state with the next token's embedding
+- $\mathcal{L}$: training loss
+- $\mathcal{L}_{\text{main}}, \mathcal{L}^{(\delta)}_{\text{MTP}}$: next-token loss and the depth-$\delta$ MTP loss
+- $\lambda_{\text{MTP}}$: weight of the MTP loss
+- $D_{\text{MTP}}$: number of extra tokens predicted (MTP depth)
+
+**Why this design:** Predicting several tokens ahead gives a denser training signal, and the extra heads can propose draft tokens that the main model verifies in one pass, which speeds up generation.
 
 <!-- math-overview:end -->
 
