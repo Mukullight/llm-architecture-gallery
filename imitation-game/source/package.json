@@ -1,0 +1,14 @@
+{
+  "name": "imitation-game-film",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "dependencies": {
+    "three": "0.170.0",
+    "esbuild": "0.28.2",
+    "@fontsource/old-standard-tt": "6.0.2",
+    "@fontsource/special-elite": "6.0.0"
+  }
+}

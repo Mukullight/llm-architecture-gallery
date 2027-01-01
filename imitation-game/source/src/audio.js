@@ -1,0 +1,21 @@
+// Everything is synthesised; the same score can play live or render offline.
+import {END} from './script.js';
+export function score(ctx,out,t0,clicks,env,from,bufs){
+  const at=t=>t0+Math.max(0,t-from); const src=(b,t,g=1,{rate=1,loop=false,stop,filter,pan=0}={})=>{ const s=ctx.createBufferSource();s.buffer=b;s.playbackRate.value=rate;s.loop=loop;let n=s;if(filter){const f=ctx.createBiquadFilter();f.type=filter[0];f.frequency.value=filter[1];f.Q.value=filter[2]??.7;n.connect(f);n=f;}const G=ctx.createGain();G.gain.value=g;n.connect(G);if(pan){const P=ctx.createStereoPanner();P.pan.value=pan;G.connect(P);P.connect(out);}else G.connect(out);s.start(at(t),loop?Math.random()*0:Math.max(0,from-t));if(stop)s.stop(at(stop));return G;};
+  const val=(k,t)=>{ if(t<=k[0][0])return k[0][1]; for(let i=1;i<k.length;i++) if(t<k[i][0]) return k[i-1][1]+(k[i][1]-k[i-1][1])*(t-k[i-1][0])/(k[i][0]-k[i-1][0]); return k.at(-1)[1]; }; const auto=(p,k)=>{ p.setValueAtTime(val(k,from),t0); for(const [t,v] of k) if(t>from) p.linearRampToValueAtTime(v,at(t)); };
+  auto(src(bufs.noise,0,0,{loop:true,stop:END,filter:['highpass',900]}).gain,[[0,0],[2,.11],[9.4,.12],[9.6,.2],[17,.2],[17.1,.02],[43,.035],[107,.03],[110,.012],[157,.012],[159,0]]);
+  auto(src(bufs.noise,0,0,{loop:true,stop:END,rate:.37,filter:['lowpass',260]}).gain,[[0,0],[2,.5],[17,.5],[17.2,.2],[34,.1],[107,.16],[159,.3],[197,.42],[210.8,.25],[211,0]]);
+  const osc=(f,type,k,ty='lowpass',fc=400)=>{const o=ctx.createOscillator(),g=ctx.createGain(),q=ctx.createBiquadFilter();o.type=type;o.frequency.value=f;q.type=ty;q.frequency.value=fc;o.connect(q);q.connect(g);g.connect(out);g.gain.value=0;auto(g.gain,k);o.start(t0);o.stop(at(END)+.1);};
+  const swell=[[0,0],[8,.05],[17,.07],[34,.03],[66,.018],[104,.03],[107,.09],[109.4,.15],[109.6,.02],[111,.07],[121,.03],[146,.05],[157,.06],[170,.1],[190,.14],[198,.06],[206,.1],[210.7,.16],[210.8,.012],[226,0]];
+  for(const [f,m] of[[43.65,1],[43.9,1],[65.4,.55],[87.1,.3],[103.8,.22]]) osc(f,'sawtooth',swell.map(([t,v])=>[t,v*m]),'lowpass',190);
+  const hum=[[109.5,0],[110.4,.045],[157,.05],[181,.05],[190,.09],[198,.05],[210.7,.06],[210.8,0]]; osc(50,'sine',hum.map(([t,v])=>[t,v*1.6]),'lowpass',900);osc(100,'sawtooth',hum.map(([t,v])=>[t,v*.5]),'bandpass',300);
+  for(const [t,ns] of[[3,[220,261.6,329.6]],[34.6,[174.6,261.6]],[60,[196,233]],[111.6,[207.6,311]],[159,[155.6,233]],[181,[130.8,196,311]],[212.2,[220,261.6,329.6,440]]]) for(const f of ns) if(t>from-7){ const o=ctx.createOscillator(),g=ctx.createGain();o.frequency.value=f;o.type='triangle';o.connect(g);g.connect(out);const a=at(t);g.gain.setValueAtTime(0,a);g.gain.linearRampToValueAtTime(t<from?0:.035,a+.5);g.gain.exponentialRampToValueAtTime(.0001,a+7);o.start(a);o.stop(a+7.2);}
+  for(const c of clicks) if(c.t>=from) src(bufs.click[(c.t*997|0)%3],c.t,(c.soft?.28:.5)*(.75+.25*Math.sin(c.t*77)),{rate:.92+.16*((c.t*313)%1),pan:c.pan||0});
+  for(let t=17;t<34;t+=.115) if(t>=from) src(bufs.click[1],t,.075+.05*((t*10|0)%5===0),{rate:.45+.1*((t*17)%1),pan:Math.sin(t)*.5});
+  for(let t=138.6;t<147;t+=1) if(t>=from) src(bufs.click[2],t,.35,{rate:1.7});
+  for(const t of env.walk) if(t>=from) src(bufs.step,t,.35,{rate:.9+.2*((t*3.1)%1)});
+  for(const [t,g] of[[1.2,.5],[12.6,.75],[106.9,.5]]) if(t>=from-6) src(bufs.thunder,t,g); for(const t of[107.25,107.7,108.2,108.75,109.45,110.25]) if(t>=from) src(bufs.zap,t,.3,{filter:['bandpass',1800]}); if(210.8>=from) src(bufs.step,210.8,.9,{rate:.5});
+}
+export function makeBuffers(ctx){ const R=ctx.sampleRate; let s=5;const r=()=>{s=(s*16807)%2147483647;return s/1073741823.5-1;}; const mk=(d,f)=>{const b=ctx.createBuffer(1,R*d|0,R),a=b.getChannelData(0);for(let i=0;i<a.length;i++)a[i]=f(i/R,i);return b;};
+  const click=[1900,1450,2500].map(f=>mk(.09,t=>(r()*Math.exp(-t*190)*.8+Math.sin(6.283*f*t)*Math.exp(-t*120)*.25+Math.sin(6.283*170*t)*Math.exp(-t*60)*.6)*Math.min(1,t*4000))); let l=0,l2=0; const thunder=mk(6,t=>{l+=(r()-l)*.02;l2+=(l-l2)*.05;return l2*9*Math.exp(-t*.75)*Math.min(1,t*6)*(1+.6*Math.sin(t*9)+.4*Math.sin(t*23));}); let k=0; const step=mk(.25,t=>{k+=(r()-k)*.12;return k*Math.exp(-t*32)*1.6+Math.sin(6.283*70*t)*Math.exp(-t*30)*.5;});
+  return {noise:mk(5,()=>r()),click,thunder,step,zap:mk(.28,t=>r()*(Math.sin(6.283*100*t)>.2?1:.12)*Math.exp(-t*9))}; }
