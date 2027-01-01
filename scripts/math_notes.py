@@ -317,6 +317,8 @@ DESIGN = [
 
 
 def design_note(title):
+    if title.startswith(("Step-by-step", "Step ")):
+        return None
     for key, text in DESIGN:
         if key.lower() in title.lower():
             return text
@@ -638,3 +640,338 @@ def flowchart(f, m, sv):
         g.append(f'  FN -.-> MTP[{_q("MTP / draft head<br/>predicts tokens further ahead")}]' if "FN" in " ".join(g) else
                  f'  OUT -.-> MTP[{_q("MTP / draft head")}]')
     return g
+
+
+# ------------------------------------------------------------------ walkthrough
+# A step-by-step pass of one short sentence through the model, with this
+# model's real sizes and small hand-checkable numbers for each operation.
+import math
+
+SENT = ["The", " cat", " sat", " on", " the", " mat"]
+
+# Tokenizer families that are tied to a well-known vocabulary (by name prefix).
+TOKENIZERS = [
+    ("GPT-2", "GPT-2's byte-level BPE tokenizer (50,257 tokens)"),
+    ("Llama 3", "Llama 3's tiktoken-based BPE tokenizer (128,256 tokens)"),
+    ("Gemma", "Gemma's SentencePiece tokenizer (about 262k tokens)"),
+    ("gpt-oss", "OpenAI's o200k-family byte-level BPE tokenizer (about 200k tokens)"),
+    ("Qwen", "Qwen's byte-level BPE tokenizer (about 151k tokens)"),
+]
+
+
+def _vocab(v):
+    """(number, exact?) from a vocabulary string such as '128k' or '131,072'."""
+    if not v:
+        return None, False
+    v = str(v).strip().lower()
+    if v.endswith("k"):
+        try:
+            return int(float(v[:-1]) * 1000), False
+        except ValueError:
+            return None, False
+    try:
+        return int(v.replace(",", "")), True
+    except ValueError:
+        return None, False
+
+
+def _f(x, n=3):
+    s = f"{x:.{n}f}"
+    return s.rstrip("0").rstrip(".") if "." in s else s
+
+
+def _vec(xs, n=3):
+    return "[" + ",\\ ".join(_f(x, n) for x in xs) + "]"
+
+
+def _sci(x):
+    m, e = f"{x:.2e}".split("e")
+    return f"{m} \\times 10^{{{int(e)}}}"
+
+
+def _big(n):
+    if n >= 1e9:
+        return f"{n / 1e9:.2f}B"
+    if n >= 1e6:
+        return f"{n / 1e6:.1f}M"
+    return f"{n:,}"
+
+
+def _softmax(zs, tau=1.0):
+    e = [math.exp(z / tau) for z in zs]
+    s = sum(e)
+    return [x / s for x in e]
+
+
+def walkthrough(f, m, sv):
+    name = m["name"]
+    d, L, nh, nkv = sv(f, "d"), sv(f, "L"), sv(f, "h") or f.get("n_h"), sv(f, "kv") or f.get("n_kv")
+    if f["mha"] and nh and not nkv:
+        nkv = nh
+    dh = sv(f, "dh") or (d // nh if d and nh and d % nh == 0 else None)
+    ff = sv(f, "ff")
+    V, exact = _vocab(sv(f, "vocab"))
+    Vs = sv(f, "vocab")
+    T = len(SENT)
+    D = f"{d:,}" if d else r"$d_{\text{model}}$"
+    Dm = f"{d:,}".replace(",", "{,}") if d else r"d_{\text{model}}"
+    norm = "LayerNorm" if f["layernorm"] else "RMSNorm"
+    out = [f"### Step-by-step walkthrough: one sentence through {name}", "",
+           f"This section follows the sentence *The cat sat on the mat* through {name}, one operation at a time."
+           " The sizes are this model's own, read from its diagram. The small vectors in the examples are made-up"
+           " toy numbers, kept to 4 dimensions so every step can be checked by hand.", ""]
+
+    # 1. tokenization -----------------------------------------------------
+    tok = next((t for p, t in TOKENIZERS if name.startswith(p)), None)
+    vtxt = f"$\\lvert V\\rvert = {V:,}$".replace(",", "{,}") if exact else (f"about {Vs} entries" if Vs else "a fixed vocabulary")
+    out += ["#### Step 1. Tokenize the text", "",
+            "The model never sees letters. A tokenizer first turns the text into UTF-8 bytes, then cuts it into"
+            " subword pieces using merge rules learned once, before training (byte-pair encoding, BPE)."
+            " BPE starts from single bytes and repeatedly glues together the pair that was most frequent in the"
+            " tokenizer's training text. For example, if it learned the merges `c`+`a` → `ca` and then `ca`+`t` → `cat`,"
+            " the three bytes of *cat* become one piece. The leading space is usually part of the piece (written ␣ here).", "",
+            f"{name} uses " + (tok if tok else f"a subword (BPE-style) tokenizer with {vtxt}") + ". Common English words"
+            " are single pieces, so our sentence becomes 6 tokens:", "",
+            "| Position $t$ | 0 | 1 | 2 | 3 | 4 | 5 |", "|---|---|---|---|---|---|---|",
+            "| Piece | `The` | `␣cat` | `␣sat` | `␣on` | `␣the` | `␣mat` |",
+            "| Token id | $x_0$ | $x_1$ | $x_2$ | $x_3$ | $x_4$ | $x_5$ |", "",
+            "Each id is just an integer row number between 0 and $\\lvert V\\rvert - 1$ (the exact numbers depend on the tokenizer)."
+            " `The` and `␣the` get different ids because capitalization and the leading space differ. A rarer word is"
+            " split into several pieces, for example *tokenization* → `token` + `ization`. Many models also put a"
+            " special beginning-of-sequence token in front, which would make $T = 7$; we keep $T = 6$ below.", ""]
+
+    # 2. embedding --------------------------------------------------------
+    emb = [f"#### Step 2. Look up the embeddings", "",
+           f"The embedding matrix $W_E$ has one row of {D} numbers per vocabulary entry"
+           + (f", so it is {Vs} × {D}" if Vs and d else "")
+           + (f" and holds {'' if exact else 'about '}{_big(V * d)} parameters" if V and d else "") + "."
+           f" Looking up the 6 token ids picks 6 rows, giving a $6 \\times {Dm}$ matrix: one vector per token.", "",
+           "Toy example with a 4-dimensional embedding: if row $x_1$ (`␣cat`) of $W_E$ is $[0.1,\\ -0.3,\\ 0.8,\\ 0.05]$,"
+           " then the vector for *cat* is exactly that row. Nothing is computed; it is a table lookup, and training"
+           " moves these rows so that tokens used in similar ways end up with similar vectors.", ""]
+    if f["gemma"] and d:
+        emb += [f"{name} then multiplies every embedding by $\\sqrt{{d_{{\\text{{model}}}}}} = \\sqrt{{{Dm}}} \\approx {_f(math.sqrt(d), 1)}$,"
+                " so the embeddings start at a scale comparable to the later layer outputs."
+                f" The toy row becomes $[0.1,\\ -0.3,\\ 0.8,\\ 0.05] \\times {_f(math.sqrt(d), 1)}$.", ""]
+    if sv(f, "embed_norm", True):
+        emb += ["The diagram shows an extra norm right after the embedding, so the vectors are normalized"
+                " (Step 4) before the first layer sees them.", ""]
+    if f["ngram"]:
+        emb += ["A second lookup adds hashed n-gram embeddings: the ids of the last few tokens are hashed together"
+                " (for *mat*, the pair `␣the ␣mat`) and the matching rows of extra tables are added to the token's vector.", ""]
+    out += emb
+
+    # 3. positions --------------------------------------------------------
+    out += ["#### Step 3. Add position information", ""]
+    if f["learned_abs"]:
+        ctx = sv(f, "ctx") or "1,024"
+        out += [f"{name} learns a second table $W_P$ with one row per position (up to {ctx} positions), each with {D} numbers."
+                " The vector for token $t$ is $W_E[x_t] + W_P[t]$: the *cat* vector gets row 1 of $W_P$ added,"
+                " the *mat* vector gets row 5.", "",
+                "Toy example: $W_E[x_1] = [0.1,\\ -0.3,\\ 0.8,\\ 0.05]$ and $W_P[1] = [0.02,\\ 0.1,\\ -0.05,\\ 0.0]$"
+                " give $[0.12,\\ -0.2,\\ 0.75,\\ 0.05]$. The same word at a different position gets a different vector."
+                " Positions past the end of the table cannot be represented, which is what fixes the context length.", ""]
+    elif not f["softmax_attn"]:
+        out += [f"{name} adds no position vector. Its recurrent layers read the tokens strictly in order and"
+                " update a running state, so *cat* is processed after *The* and before *sat*; the order is built into"
+                " the computation itself.", ""]
+    elif f["relbias"]:
+        out += ["No position vector is added. Instead, every attention score gets a learned bias that depends only on"
+                " the distance between the two tokens, grouped into distance buckets. The score from *mat* (position 5)"
+                " to *cat* (position 1) gets the bias for distance 4, whichever positions the two words are at.", ""]
+    elif f["rope"] or f["partial_rope"]:
+        dtxt = f"$d_h = {dh}$" if dh else "$d_h$"
+        npairs = dh // 2 if dh else None
+        out += ["No position vector is added to the embedding. Position enters inside every attention layer as"
+                " rotary position embedding (RoPE): each query and key vector is cut into pairs of numbers, and each pair"
+                " is rotated by an angle equal to the token's position times a fixed frequency.", "",
+                f"With head width {dtxt} there are " + (f"{npairs} pairs" if npairs else "$d_h/2$ pairs")
+                + ". Pair $j$ turns at frequency $\\theta_j = b^{-2j/d_h}$, where the base $b$ is a fixed hyperparameter"
+                " (10,000 in the original RoPE; long-context models use larger bases)."
+                + (" For *sat* at position $t = 2$, taking $b = 10{,}000$:" if dh else ""), ""]
+        if dh:
+            mid = dh // 4
+            last = dh // 2 - 1
+            th_mid, th_last = 10000 ** (-2 * mid / dh), 10000 ** (-2 * last / dh)
+            out += [f"- pair $j = 0$: $\\theta_0 = 1$, angle $= 2 \\times 1 = 2$ radians (about 115°), a fast rotation;",
+                    f"- pair $j = {mid}$: $\\theta_{{{mid}}} = {_f(th_mid, 4)}$, angle $= {_f(2 * th_mid, 4)}$ radians;",
+                    f"- pair $j = {last}$: $\\theta_{{{last}}} \\approx {_sci(th_last)}$, almost no rotation.", ""]
+        out += ["Toy example: the pair $(1, 0)$ rotated by 2 radians becomes $(\\cos 2, \\sin 2) = (-0.416,\\ 0.909)$."
+                " Because the query of *mat* is rotated by $5\\theta_j$ and the key of *cat* by $1\\theta_j$, their dot product"
+                " only depends on the difference, $4\\theta_j$: attention sees how far apart the tokens are, not where they are."
+                " Fast pairs tell nearby tokens apart, slow pairs track long distances.", ""]
+        if f["partial_rope"]:
+            out += [f"{name} rotates only part of each head (partial RoPE); the remaining dimensions carry no position and"
+                    " compare content only.", ""]
+        if f["mla"]:
+            out += ["Because keys are stored as a compressed latent, RoPE is applied to a separate, narrow slice of each"
+                    " query and key (the decoupled RoPE part of MLA) so the latent itself stays position-free.", ""]
+        if f["nope"]:
+            out += ["Some layers skip RoPE entirely (NoPE layers, see the diagram notes); they rely on the causal mask"
+                    " alone, which still tells each token which tokens came before it.", ""]
+    else:
+        out += ["No explicit position signal is used in attention (NoPE). The causal mask in Step 5 still gives order: *cat* can"
+                " only attend to *The* and itself, *mat* to all six tokens, and the network learns to infer positions from that.", ""]
+    if f["softmax_attn"] and (f["gdn"] or f["kda"] or f["deltaproduct"] or f["mamba2"] or f["mamba3"] or f["mlstm"] or f["lightning"]):
+        out += ["The recurrent (linear-time) layers need no position signal at all: they process the tokens strictly in"
+                " order, so the order is built into their running state.", ""]
+
+    # 4. normalization ----------------------------------------------------
+    x = [2.0, -1.0, 0.0, 3.0]
+    rms = math.sqrt(sum(v * v for v in x) / 4)
+    mu = sum(x) / 4
+    sd = math.sqrt(sum((v - mu) ** 2 for v in x) / 4)
+    per = []
+    if sv(f, "ngpt", True):
+        place = "nGPT keeps every hidden vector on the unit sphere: instead of a learned norm, vectors are divided by their length after each update."
+        count = None
+    elif f["norm_name"] == "GeoNorm":
+        place = "The norm sits after each residual addition (post-norm)."
+        count = 2 * L if L else None
+    elif f["postnorm"]:
+        place = "The norm is applied to each sublayer's output before it is added back to the residual stream (post-norm placement)."
+        count = 2 * L + 1 if L else None
+    elif f["sandwich"]:
+        place = "Each sublayer is wrapped on both sides: a norm on its input and another on its output before the residual add (sandwich norm)."
+        count = 4 * L + 1 if L else None
+    elif f["parallel"]:
+        place = "Each block has a single norm whose output feeds attention and the feed-forward network in parallel."
+        count = L + 1 if L else None
+    else:
+        place = "Each sublayer reads a normalized copy of the residual stream (pre-norm); the stream itself is never normalized in place."
+        count = 2 * L + 1 if L else None
+    kind = f["norm_name"] if f["norm_name"] in ("GatedNorm",) else norm
+    out += ["#### Step 4. Normalize", "",
+            f"{name} uses **{kind}**." + (" " + place if place else "")
+            + (f" Counting the final norm before the output layer, that is {count} norm layers, each with its own {D} learned gains $\\gamma$." if count and d else ""), ""]
+    if norm == "RMSNorm" or kind == "GatedNorm":
+        out += [f"Toy example with $x = [2,\\ -1,\\ 0,\\ 3]$: the root mean square is $\\sqrt{{(4 + 1 + 0 + 9)/4}} = \\sqrt{{3.5}} = {_f(rms)}$."
+                f" Dividing gives ${_vec([v / rms for v in x])}$, which is then multiplied element-wise by $\\gamma$"
+                " (all ones at initialization). The direction of the vector is kept; only its overall size is reset."
+                " A tiny $\\varepsilon$ (around $10^{-6}$) inside the square root avoids dividing by zero.", ""]
+    else:
+        out += [f"Toy example with $x = [2,\\ -1,\\ 0,\\ 3]$: the mean is $\\mu = 1$, the centred vector is $[1,\\ -2,\\ -1,\\ 2]$,"
+                f" its variance is $(1 + 4 + 1 + 4)/4 = 2.5$, so the standard deviation is ${_f(sd)}$."
+                f" Dividing gives ${_vec([(v - mu) / sd for v in x])}$, then each channel is scaled by $\\gamma$ and shifted by $\\beta$"
+                " (ones and zeros at initialization).", ""]
+    if kind == "GatedNorm":
+        out += ["GatedNorm then multiplies the result by a learned sigmoid gate, so the layer can shrink channels it does not need.", ""]
+    if f["qknorm"]:
+        out += [f"QK-Norm adds one more RMSNorm inside attention, applied to every query and key head vector"
+                + (f" ({dh} numbers each)" if dh else "") + " before the dot product, which keeps attention scores from growing too large.", ""]
+
+    # 5. token mixing -----------------------------------------------------
+    out += ["#### Step 5. Mix information across tokens", ""]
+    if f["softmax_attn"]:
+        sh = []
+        if nh and dh:
+            sh.append(f"the normalized $6 \\times {Dm}$ matrix is projected to queries of shape $6 \\times {nh} \\times {dh}$"
+                      + (f" and keys and values of shape $6 \\times {nkv} \\times {dh}$" if nkv and not f["mla"] else "")
+                      + " (tokens × heads × head width)")
+        if nh and nkv and nkv < nh and not f["mla"]:
+            sh.append(f"every {nh // nkv} query heads share one key/value head (GQA)" if nkv > 1 else "all query heads share a single key/value head (MQA)")
+        s = [2.0, 1.0, 0.5, 0.0, 0.2, 1.5]
+        w = _softmax(s)
+        out += [f"In an attention layer of {name}, " + ("; ".join(sh) if sh else "each token is projected to a query, a key and a value")
+                + ". Each head then scores every pair of tokens with a scaled dot product $q_t \\cdot k_s / \\sqrt{d_h}$.", "",
+                "The causal mask removes future tokens: *cat* (position 1) may look only at *The* and *cat*, while *mat*"
+                " (position 5) may look at all six. So each head fills only the lower triangle of a 6 × 6 score table.", "",
+                f"Toy example for *mat* in one head: scores $[2.0,\\ 1.0,\\ 0.5,\\ 0.0,\\ 0.2,\\ 1.5]$ against *The cat sat on the mat*."
+                f" Softmax exponentiates and normalizes them to weights ${_vec(w, 2)}$, which sum to 1."
+                " The head's output for *mat* is the weighted average of the six value vectors, so here it draws mostly on *The*, *mat* and *cat*.", ""]
+        if f["swa"]:
+            wn = sv(f, "window")
+            wt = f"{wn:,}" if isinstance(wn, int) else "$w$"
+            out += [f"Sliding-window layers only look back {wt} tokens. With 6 tokens the window changes nothing, but a token at"
+                    f" position 5,000 in a local layer would see only the last {wt} tokens; the global layers still see everything.", ""]
+        if f["gated_attn"]:
+            out += ["A sigmoid output gate then scales each head's output between 0 and 1 before the heads are concatenated.", ""]
+        if f["sink"]:
+            out += ["Learned attention sinks add one extra score per head that belongs to no token, so a head can put weight there when nothing is relevant.", ""]
+    linear = [n for k, n in (("gdn", "Gated DeltaNet"), ("kda", "Kimi Delta Attention"), ("deltaproduct", "Gated DeltaProduct"),
+                             ("mamba2", "Mamba-2"), ("mamba3", "Mamba-3"), ("mlstm", "mLSTM"), ("lightning", "Lightning attention")) if f.get(k)]
+    if linear:
+        out += [("Its " if f["softmax_attn"] else f"{name}'s ") + " / ".join(linear) + " layers work differently: they read the"
+                " tokens left to right and keep a fixed-size memory state. *The* writes into the state, then *cat* reads"
+                " from it and writes again, and so on. The state has the same size after 6 tokens as after 100,000, which is"
+                " why these layers need no growing key/value cache.", ""]
+    out += ["The mixer's output (shape $6 \\times " + Dm + "$) is added to the residual stream: toy example $[1.0,\\ 2.0,\\ -0.5,\\ 0.3] + [0.1,\\ -0.3,\\ 0.2,\\ 0.0] = [1.1,\\ 1.7,\\ -0.3,\\ 0.3]$."
+            " The original vector is kept and only nudged, which keeps a clean path through all the layers.", ""]
+
+    # 6. feed-forward ------------------------------------------------------
+    out += ["#### Step 6. Transform each token with the feed-forward network", ""]
+    act = "SiLU"
+    if f["relu2"]:
+        act = "ReLU²"
+        ex = "Toy values: $\\mathrm{ReLU}(2)^2 = 4$ and $\\mathrm{ReLU}(-2)^2 = 0$, so negative inputs switch a unit off completely."
+    elif f["gelu"] or f["geglu"]:
+        act = "GELU"
+        ex = "Toy values: $\\mathrm{GELU}(2) \\approx 1.955$ and $\\mathrm{GELU}(-2) \\approx -0.045$: positive inputs pass almost unchanged, negative ones are squashed towards 0."
+    else:
+        s2 = 2 / (1 + math.exp(-2))
+        ex = (f"Toy values: $\\mathrm{{SiLU}}(2) = 2\\,\\sigma(2) \\approx {_f(s2)}$ and $\\mathrm{{SiLU}}(-2) \\approx {_f(-2 / (1 + math.exp(2)))}$."
+              f" In the gated version the activated value multiplies a second projection: with gate input 2 and up value 0.5 the unit outputs ${_f(s2)} \\times 0.5 = {_f(s2 * 0.5)}$.")
+    fft = (f"$6 \\times {Dm} \\to 6 \\times " + f"{ff:,}".replace(",", "{,}") + f" \\to 6 \\times {Dm}$" if ff and d else "width $d_{\\text{model}} \\to d_{ff} \\to d_{\\text{model}}$")
+    if f["moe"]:
+        E, k, shd = sv(f, "E") or f.get("E"), sv(f, "k") or f.get("k"), sv(f, "shared")
+        de = sv(f, "dexp")
+        r = [0.9, 0.2, 0.7, 0.1]
+        nd = sv(f, "dense_first")
+        out += [f"Each token now passes through a feed-forward network on its own; tokens do not interact here."
+                + (f" In the first {nd} layer{'s' if nd > 1 else ''} this is a dense {act} network ({fft})." if nd else ""),
+                "", (f"The other layers use a mixture of experts: {E:,} expert networks" if E else "The MoE layers hold many expert networks")
+                + (f" of width {de:,}" if de else "") + ". A router scores every expert for every token and keeps the top "
+                + (f"{k}" if k else "$k$") + (f", plus {shd} shared expert{'s' if shd and shd > 1 else ''} that every token uses" if shd else "") + ".", "",
+                f"Toy example with 4 experts and top-2: router scores $[0.9,\\ 0.2,\\ 0.7,\\ 0.1]$ for *cat* keep experts 1 and 3."
+                f" Their weights are renormalized to $0.9/1.6 = {_f(0.9 / 1.6, 4)}$ and $0.7/1.6 = {_f(0.7 / 1.6, 4)}$, and the output is"
+                f" ${_f(0.9 / 1.6, 4)} \\cdot \\mathrm{{FFN}}_1(x) + {_f(0.7 / 1.6, 4)} \\cdot \\mathrm{{FFN}}_3(x)$. *mat* may pick completely different experts."
+                + (f" In {name}, only {k} of {E:,} experts run per token, so most parameters sit idle for any one token." if E and k else ""), "", ex, ""]
+    else:
+        out += [f"Each token now passes through the same {act} feed-forward network on its own ({fft}); tokens do not"
+                " interact here. The wide middle layer is where most of the parameters, and much of the stored knowledge, sit.", "", ex, ""]
+    out += ["Its output is added to the residual stream exactly like the mixer output. Steps 4 to 6 form one block, and "
+            + (f"{name} repeats the block {L} times" if L else "the block is repeated $L$ times")
+            + ", each time with its own weights.", ""]
+
+    # 7. dropout ------------------------------------------------------------
+    dv = [0.5, 1.0, -0.2, 0.8]
+    out += ["#### Step 7. Dropout (training only)", ""]
+    if f["gpt2"]:
+        out += [f"{name} uses dropout with probability $p = 0.1$ in three places during training: on the embedding sum"
+                " (Step 3), on the attention weights, and on each sublayer output just before it is added to the residual stream."
+                " Each number is independently zeroed with probability $p$, and the survivors are divided by $1 - p$ so the"
+                " expected value stays the same.", ""]
+    else:
+        out += [f"The diagram shows no dropout, and large pretraining runs like {name}'s normally set it to $p = 0$: the model sees"
+                " most of its training text only once, so overfitting is not the problem dropout was designed to fix."
+                " When dropout is used, it zeroes each number independently with probability $p$ and divides the survivors"
+                " by $1 - p$.", ""]
+    out += [f"Toy example with $p = 0.25$: the vector ${_vec(dv)}$ with random keep-mask $[1,\\ 0,\\ 1,\\ 1]$ becomes"
+            f" ${_vec([v * k / 0.75 for v, k in zip(dv, [1, 0, 1, 1])])}$ (kept values × $1/0.75$). At inference dropout is always switched off.", ""]
+
+    # 8. output -------------------------------------------------------------
+    z = [3.1, 2.0, 1.2]
+    p1, p7 = _softmax(z), _softmax(z, 0.7)
+    out += ["#### Step 8. Predict the next token", "",
+            f"After the last block a final norm is applied and each of the 6 vectors is multiplied by the output matrix $W_U$"
+            + (f" ({D} × {Vs})" if Vs and d else "") + (", which is the transposed embedding matrix (tied weights), so no extra parameters are needed" if f["tied"] or f["gpt2"] else "")
+            + (f". The result is a $6 \\times {V:,}$".replace(",", "{,}") + " table of logits" if exact else ". The result is one logit per vocabulary entry for each of the 6 positions")
+            + ": position $t$ scores every candidate for token $t + 1$. During generation only the last row, the one for *mat*, is used.", ""]
+    cap = sv(f, "softcap", True)
+    if cap:
+        out += [f"{name} soft-caps the logits: $z \\leftarrow c \\tanh(z / c)$ with $c = {cap}$, so a raw logit of 50 becomes ${_f(cap * math.tanh(50 / cap), 1)}$ and no logit can exceed {cap}.", ""]
+    out += [f"Toy example with three candidates after *mat*: logits `.` = 3.1, `␣and` = 2.0, `␣today` = 1.2. Softmax gives"
+            f" probabilities ${_vec(p1, 2)}$. With temperature $\\tau = 0.7$ (divide logits by 0.7 first) they sharpen to ${_vec(p7, 2)}$."
+            " The sampler draws one token, appends it to the input and runs again for the next token.", "",
+            f"During training the target is the real next token. If the model gave the correct token `.` probability {_f(p1[0], 2)},"
+            f" the loss for that position is $-\\ln {_f(p1[0], 2)} = {_f(-math.log(round(p1[0], 2)), 3)}$; the loss is averaged over all 6 positions"
+            " and all training text, and gradient descent adjusts every weight above to lower it.", ""]
+    if f["mtp"]:
+        out += ["The extra multi-token-prediction head also predicts the token after next during training; at inference"
+                " it can draft tokens that the main model then checks in one pass.", ""]
+    el = sv(f, "kv_elems")
+    if el:
+        out += [f"While generating, the keys and values of past tokens are cached so they are not recomputed: {el:,} numbers"
+                f" per token across all layers, so our 6-token sentence occupies {6 * el:,} cached numbers"
+                f" ({6 * el * 2 / 1024:,.1f} KiB in bf16).".replace(".0 KiB", " KiB"), ""]
+    return out

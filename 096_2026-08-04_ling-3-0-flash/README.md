@@ -37,7 +37,7 @@
 
 Notation follows [Inside the Transformer](https://factity.github.io/safe-ai/interp_test). $h^{(\ell)} \in \mathbb{R}^{T\times d_{\text{model}}}$ is the residual stream after layer $\ell$, $\bar h$ its normalized copy, $n_h$ the number of query heads, $n_{kv}$ the number of key/value heads, $d_h$ the head width, and $|V|$ the vocabulary size. The numbers below are read off this model's architecture diagram.
 
-**How to read this overview.** Each numbered section follows one stage of the forward pass, in the order a token meets it. Under each group of equations, a *where* list names every symbol the first time it appears, and a *Why this design* note explains what problem the component solves. The flowchart below redraws the architecture diagram as the path a token takes through the model.
+**How to read this overview.** Each numbered section follows one stage of the forward pass, in the order a token meets it. Under each group of equations, a *where* list names every symbol the first time it appears, and a *Why this design* note explains what problem the component solves. The flowchart redraws the architecture diagram as the path a token takes through the model, and the step-by-step walkthrough follows one sentence from raw text to next-token probabilities with this model's real sizes.
 
 | Quantity | Value |
 |---|---|
@@ -85,6 +85,93 @@ flowchart TB
   OUT --> P("softmax → next-token probabilities")
   FN -.-> MTP["MTP / draft head<br/>predicts tokens further ahead"]
 ```
+
+### Step-by-step walkthrough: one sentence through Ling 3.0 Flash (124B)
+
+This section follows the sentence *The cat sat on the mat* through Ling 3.0 Flash (124B), one operation at a time. The sizes are this model's own, read from its diagram. The small vectors in the examples are made-up toy numbers, kept to 4 dimensions so every step can be checked by hand.
+
+#### Step 1. Tokenize the text
+
+The model never sees letters. A tokenizer first turns the text into UTF-8 bytes, then cuts it into subword pieces using merge rules learned once, before training (byte-pair encoding, BPE). BPE starts from single bytes and repeatedly glues together the pair that was most frequent in the tokenizer's training text. For example, if it learned the merges `c`+`a` → `ca` and then `ca`+`t` → `cat`, the three bytes of *cat* become one piece. The leading space is usually part of the piece (written ␣ here).
+
+Ling 3.0 Flash (124B) uses a subword (BPE-style) tokenizer with a fixed vocabulary. Common English words are single pieces, so our sentence becomes 6 tokens:
+
+| Position $t$ | 0 | 1 | 2 | 3 | 4 | 5 |
+|---|---|---|---|---|---|---|
+| Piece | `The` | `␣cat` | `␣sat` | `␣on` | `␣the` | `␣mat` |
+| Token id | $x_0$ | $x_1$ | $x_2$ | $x_3$ | $x_4$ | $x_5$ |
+
+Each id is just an integer row number between 0 and $\lvert V\rvert - 1$ (the exact numbers depend on the tokenizer). `The` and `␣the` get different ids because capitalization and the leading space differ. A rarer word is split into several pieces, for example *tokenization* → `token` + `ization`. Many models also put a special beginning-of-sequence token in front, which would make $T = 7$; we keep $T = 6$ below.
+
+#### Step 2. Look up the embeddings
+
+The embedding matrix $W_E$ has one row of $d_{\text{model}}$ numbers per vocabulary entry. Looking up the 6 token ids picks 6 rows, giving a $6 \times d_{\text{model}}$ matrix: one vector per token.
+
+Toy example with a 4-dimensional embedding: if row $x_1$ (`␣cat`) of $W_E$ is $[0.1,\ -0.3,\ 0.8,\ 0.05]$, then the vector for *cat* is exactly that row. Nothing is computed; it is a table lookup, and training moves these rows so that tokens used in similar ways end up with similar vectors.
+
+#### Step 3. Add position information
+
+No position vector is added to the embedding. Position enters inside every attention layer as rotary position embedding (RoPE): each query and key vector is cut into pairs of numbers, and each pair is rotated by an angle equal to the token's position times a fixed frequency.
+
+With head width $d_h$ there are $d_h/2$ pairs. Pair $j$ turns at frequency $\theta_j = b^{-2j/d_h}$, where the base $b$ is a fixed hyperparameter (10,000 in the original RoPE; long-context models use larger bases).
+
+Toy example: the pair $(1, 0)$ rotated by 2 radians becomes $(\cos 2, \sin 2) = (-0.416,\ 0.909)$. Because the query of *mat* is rotated by $5\theta_j$ and the key of *cat* by $1\theta_j$, their dot product only depends on the difference, $4\theta_j$: attention sees how far apart the tokens are, not where they are. Fast pairs tell nearby tokens apart, slow pairs track long distances.
+
+Ling 3.0 Flash (124B) rotates only part of each head (partial RoPE); the remaining dimensions carry no position and compare content only.
+
+Because keys are stored as a compressed latent, RoPE is applied to a separate, narrow slice of each query and key (the decoupled RoPE part of MLA) so the latent itself stays position-free.
+
+The recurrent (linear-time) layers need no position signal at all: they process the tokens strictly in order, so the order is built into their running state.
+
+#### Step 4. Normalize
+
+Ling 3.0 Flash (124B) uses **RMSNorm**. Each sublayer reads a normalized copy of the residual stream (pre-norm); the stream itself is never normalized in place.
+
+Toy example with $x = [2,\ -1,\ 0,\ 3]$: the root mean square is $\sqrt{(4 + 1 + 0 + 9)/4} = \sqrt{3.5} = 1.871$. Dividing gives $[1.069,\ -0.535,\ 0,\ 1.604]$, which is then multiplied element-wise by $\gamma$ (all ones at initialization). The direction of the vector is kept; only its overall size is reset. A tiny $\varepsilon$ (around $10^{-6}$) inside the square root avoids dividing by zero.
+
+#### Step 5. Mix information across tokens
+
+In an attention layer of Ling 3.0 Flash (124B), each token is projected to a query, a key and a value. Each head then scores every pair of tokens with a scaled dot product $q_t \cdot k_s / \sqrt{d_h}$.
+
+The causal mask removes future tokens: *cat* (position 1) may look only at *The* and *cat*, while *mat* (position 5) may look at all six. So each head fills only the lower triangle of a 6 × 6 score table.
+
+Toy example for *mat* in one head: scores $[2.0,\ 1.0,\ 0.5,\ 0.0,\ 0.2,\ 1.5]$ against *The cat sat on the mat*. Softmax exponentiates and normalizes them to weights $[0.4,\ 0.15,\ 0.09,\ 0.05,\ 0.07,\ 0.24]$, which sum to 1. The head's output for *mat* is the weighted average of the six value vectors, so here it draws mostly on *The*, *mat* and *cat*.
+
+A sigmoid output gate then scales each head's output between 0 and 1 before the heads are concatenated.
+
+Its Kimi Delta Attention layers work differently: they read the tokens left to right and keep a fixed-size memory state. *The* writes into the state, then *cat* reads from it and writes again, and so on. The state has the same size after 6 tokens as after 100,000, which is why these layers need no growing key/value cache.
+
+The mixer's output (shape $6 \times d_{\text{model}}$) is added to the residual stream: toy example $[1.0,\ 2.0,\ -0.5,\ 0.3] + [0.1,\ -0.3,\ 0.2,\ 0.0] = [1.1,\ 1.7,\ -0.3,\ 0.3]$. The original vector is kept and only nudged, which keeps a clean path through all the layers.
+
+#### Step 6. Transform each token with the feed-forward network
+
+Each token now passes through a feed-forward network on its own; tokens do not interact here. In the first 2 layers this is a dense SiLU network (width $d_{\text{model}} \to d_{ff} \to d_{\text{model}}$).
+
+The other layers use a mixture of experts: 512 expert networks. A router scores every expert for every token and keeps the top 8, plus 1 shared expert that every token uses.
+
+Toy example with 4 experts and top-2: router scores $[0.9,\ 0.2,\ 0.7,\ 0.1]$ for *cat* keep experts 1 and 3. Their weights are renormalized to $0.9/1.6 = 0.5625$ and $0.7/1.6 = 0.4375$, and the output is $0.5625 \cdot \mathrm{FFN}_1(x) + 0.4375 \cdot \mathrm{FFN}_3(x)$. *mat* may pick completely different experts. In Ling 3.0 Flash (124B), only 8 of 512 experts run per token, so most parameters sit idle for any one token.
+
+Toy values: $\mathrm{SiLU}(2) = 2\,\sigma(2) \approx 1.762$ and $\mathrm{SiLU}(-2) \approx -0.238$. In the gated version the activated value multiplies a second projection: with gate input 2 and up value 0.5 the unit outputs $1.762 \times 0.5 = 0.881$.
+
+Its output is added to the residual stream exactly like the mixer output. Steps 4 to 6 form one block, and Ling 3.0 Flash (124B) repeats the block 42 times, each time with its own weights.
+
+#### Step 7. Dropout (training only)
+
+The diagram shows no dropout, and large pretraining runs like Ling 3.0 Flash (124B)'s normally set it to $p = 0$: the model sees most of its training text only once, so overfitting is not the problem dropout was designed to fix. When dropout is used, it zeroes each number independently with probability $p$ and divides the survivors by $1 - p$.
+
+Toy example with $p = 0.25$: the vector $[0.5,\ 1,\ -0.2,\ 0.8]$ with random keep-mask $[1,\ 0,\ 1,\ 1]$ becomes $[0.667,\ 0,\ -0.267,\ 1.067]$ (kept values × $1/0.75$). At inference dropout is always switched off.
+
+#### Step 8. Predict the next token
+
+After the last block a final norm is applied and each of the 6 vectors is multiplied by the output matrix $W_U$. The result is one logit per vocabulary entry for each of the 6 positions: position $t$ scores every candidate for token $t + 1$. During generation only the last row, the one for *mat*, is used.
+
+Toy example with three candidates after *mat*: logits `.` = 3.1, `␣and` = 2.0, `␣today` = 1.2. Softmax gives probabilities $[0.67,\ 0.22,\ 0.1]$. With temperature $\tau = 0.7$ (divide logits by 0.7 first) they sharpen to $[0.78,\ 0.16,\ 0.05]$. The sampler draws one token, appends it to the input and runs again for the next token.
+
+During training the target is the real next token. If the model gave the correct token `.` probability 0.67, the loss for that position is $-\ln 0.67 = 0.4$; the loss is averaged over all 6 positions and all training text, and gradient descent adjusts every weight above to lower it.
+
+The extra multi-token-prediction head also predicts the token after next during training; at inference it can draft tokens that the main model then checks in one pass.
+
+While generating, the keys and values of past tokens are cached so they are not recomputed: 4,032 numbers per token across all layers, so our 6-token sentence occupies 24,192 cached numbers (47.2 KiB in bf16).
 
 ### 1. Token embedding
 

@@ -20,7 +20,7 @@ import json
 import os
 import re
 
-from math_notes import annotate, flowchart
+from math_notes import annotate, flowchart, walkthrough
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 START, END = "<!-- math-overview:start -->", "<!-- math-overview:end -->"
@@ -817,12 +817,14 @@ def render(m, spec=None):
          " $d_h$ the head width, and $|V|$ the vocabulary size." + ctx, ""]
     L += ["**How to read this overview.** Each numbered section follows one stage of the forward pass, in the order a token"
           " meets it. Under each group of equations, a *where* list names every symbol the first time it appears, and a"
-          " *Why this design* note explains what problem the component solves. The flowchart below redraws the"
-          " architecture diagram as the path a token takes through the model.", ""]
+          " *Why this design* note explains what problem the component solves. The flowchart redraws the"
+          " architecture diagram as the path a token takes through the model, and the step-by-step walkthrough follows"
+          " one sentence from raw text to next-token probabilities with this model's real sizes.", ""]
     L += spec_table(f)
     L += ["### Layer flow (from the diagram)", "",
           "Solid arrows are the main data path; dotted arrows are residual (skip) connections or side paths.", "",
           "```mermaid"] + flowchart(f, m, sv) + ["```", ""]
+    L += walkthrough(f, m, sv)
     L += embedding(f)
     L += normalization(f)
     core = attention_core(f)
