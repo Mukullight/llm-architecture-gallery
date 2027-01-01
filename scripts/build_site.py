@@ -24,8 +24,10 @@ CDN = """<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11
 STYLE = """
 :root{--bg:#fbfaf7;--fg:#1d1d1f;--muted:#6b6b70;--line:#e4e1da;--card:#fff;
 --l1:#d8e8f7;--l2:#8fbde6;--l3:#3d86c6;--l4:#1c5a94;--accent:#1c5a94}
-@media (prefers-color-scheme:dark){:root{--bg:#141416;--fg:#ececef;--muted:#9a9aa2;--line:#2c2c31;--card:#1c1c20;
---l1:#1d3247;--l2:#24527c;--l3:#3479b5;--l4:#64a6e0;--accent:#7db6ea}}
+:root[data-theme=dark]{--bg:#141416;--fg:#ececef;--muted:#9a9aa2;--line:#2c2c31;--card:#1c1c20;
+--l1:#1d3247;--l2:#24527c;--l3:#3479b5;--l4:#64a6e0;--accent:#7db6ea;color-scheme:dark}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#141416;--fg:#ececef;--muted:#9a9aa2;--line:#2c2c31;--card:#1c1c20;
+--l1:#1d3247;--l2:#24527c;--l3:#3479b5;--l4:#64a6e0;--accent:#7db6ea;color-scheme:dark}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Helvetica,Arial,sans-serif}
 a{color:var(--accent)}
@@ -33,7 +35,10 @@ a{color:var(--accent)}
 """
 
 INDEX_CSS = """
+header{position:relative;padding-right:56px}
 header h1{font-size:28px;margin:0 0 6px;letter-spacing:-.01em}
+#theme{position:absolute;top:0;right:0;width:40px;height:40px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--fg);font-size:18px;line-height:1;cursor:pointer}
+#theme:hover{border-color:var(--accent)}
 header p{margin:0;color:var(--muted);max-width:760px}
 .legend{display:flex;gap:14px;align-items:center;margin:18px 0 8px;color:var(--muted);font-size:13px;flex-wrap:wrap}
 .legend i{display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:-2px;margin-right:4px}
@@ -51,7 +56,8 @@ section.year h2 small{font-size:13px;color:var(--muted);font-weight:400}
 .day{aspect-ratio:1;display:flex;align-items:center;justify-content:center;font-size:11.5px;border-radius:5px;color:var(--muted);position:relative}
 .day.has{color:#0b2540;font-weight:600;cursor:pointer;text-decoration:none}
 .day.c1{background:var(--l1)}.day.c2{background:var(--l2)}.day.c3{background:var(--l3);color:#fff}.day.c4{background:var(--l4);color:#fff}
-@media (prefers-color-scheme:dark){.day.has{color:#fff}}
+:root[data-theme=dark] .day.has{color:#fff}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .day.has{color:#fff}}
 .day.has:hover,.day.has:focus{outline:2px solid var(--accent);outline-offset:1px}
 .day.dim{opacity:.18}
 .day sup{position:absolute;top:1px;right:3px;font-size:8px;font-weight:700}
@@ -113,10 +119,11 @@ def index_html(items):
     first, last = items[0]["date"], items[-1]["date"]
     return f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<script>try{{const t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t}}catch(e){{}}</script>
 <title>LLM Architecture Gallery: release calendar</title>
 <style>{STYLE}{INDEX_CSS}</style></head>
 <body><div class="wrap">
-<header><h1>LLM Architecture Gallery: release calendar</h1>
+<header><button id="theme" type="button"></button><h1>LLM Architecture Gallery: release calendar</h1>
 <p>{len(items)} architectures from Sebastian Raschka's <a href="https://sebastianraschka.com/llm-architecture-gallery/">LLM Architecture Gallery</a>,
 placed on the day they were released ({first} to {last}). Click a highlighted day to open that architecture: its diagram, specs and a math overview of every layer.</p></header>
 <div class="legend"><span><i style="background:var(--l1)"></i>1 release</span><span><i style="background:var(--l2)"></i>2</span>
@@ -165,6 +172,13 @@ const early=[...new Set(DATA.filter(d=>+d.date.slice(0,4)<YEARS[0]).map(d=>d.dat
 early.forEach(y=>{{const ms=[...new Set(DATA.filter(d=>d.date.startsWith(y)).map(d=>+d.date.slice(5,7)-1))];
   const s=yearSection(+y,ms,y);s.querySelector(".months").classList.add("solo");cal.appendChild(s)}});
 YEARS.forEach(y=>cal.appendChild(yearSection(y,[...Array(12).keys()])));
+const themeBtn=document.getElementById("theme"),mq=matchMedia("(prefers-color-scheme: dark)");
+const curTheme=()=>document.documentElement.dataset.theme||(mq.matches?"dark":"light");
+function paintBtn(){{const d=curTheme()==="dark";themeBtn.textContent=d?"☀":"☾";
+  themeBtn.title=themeBtn.ariaLabel=d?"Switch to light mode":"Switch to dark mode"}}
+themeBtn.addEventListener("click",()=>{{const t=curTheme()==="dark"?"light":"dark";
+  document.documentElement.dataset.theme=t;try{{localStorage.setItem("theme",t)}}catch(e){{}}paintBtn()}});
+mq.addEventListener("change",paintBtn);paintBtn();
 const pop=document.getElementById("pop"),tip=document.getElementById("tip");
 document.addEventListener("click",e=>{{
   const a=e.target.closest(".day.has");
@@ -199,6 +213,7 @@ def page_html(it, prev, nxt):
         return f'<a href="{o["folder"]}.html">{label}</a>' if o else "<span></span>"
     return f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<script>try{{const t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t}}catch(e){{}}</script>
 <title>{html.escape(it["name"])}: LLM Architecture Gallery</title>
 {CDN}
 <style>{STYLE}{PAGE_CSS}</style></head>
