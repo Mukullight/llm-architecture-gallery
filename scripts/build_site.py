@@ -35,44 +35,76 @@ a{color:var(--accent)}
 """
 
 INDEX_CSS = """
+.wrap{padding-top:40px}
 header{position:relative;padding-right:56px}
-header h1{font-size:28px;margin:0 0 6px;letter-spacing:-.01em}
+header h1,header .lede,.eyebrow{max-width:860px}
+.eyebrow{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 10px;font-weight:600}
+header h1{font-size:clamp(28px,4vw,40px);line-height:1.12;margin:0 0 12px;letter-spacing:-.02em}
+header p.lede{margin:0;color:var(--muted);font-size:16.5px;line-height:1.6}
 #theme{position:absolute;top:0;right:0;width:40px;height:40px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--fg);font-size:18px;line-height:1;cursor:pointer}
 #theme:hover{border-color:var(--accent)}
-header p{margin:0;color:var(--muted);max-width:760px}
-.legend{display:flex;gap:14px;align-items:center;margin:18px 0 8px;color:var(--muted);font-size:13px;flex-wrap:wrap}
-.legend i{display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:-2px;margin-right:4px}
+.stats{display:flex;flex-wrap:wrap;gap:10px;margin:22px 0 0}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 14px;min-width:150px}
+.stat b{display:block;font-size:20px;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
+.stat span{font-size:12.5px;color:var(--muted)}
+.bar{position:sticky;top:0;z-index:5;margin:26px -20px 0;padding:10px 20px;background:color-mix(in srgb,var(--bg) 88%,transparent);
+backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border-bottom:1px solid var(--line);display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+.jump{display:flex;gap:6px;flex-wrap:wrap}
+.jump a{font-size:13px;text-decoration:none;color:var(--fg);border:1px solid var(--line);background:var(--card);border-radius:999px;padding:4px 11px}
+.jump a:hover{border-color:var(--accent);color:var(--accent)}
+.jump a small{color:var(--muted);margin-left:4px;font-size:11.5px}
+.legend{display:flex;gap:10px;align-items:center;color:var(--muted);font-size:12.5px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:3px}
 .search{margin-left:auto}
-.search input{font:inherit;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--fg);width:240px}
-section.year{margin-top:34px}
-section.year h2{font-size:20px;margin:0 0 12px;display:flex;align-items:baseline;gap:10px}
-section.year h2 small{font-size:13px;color:var(--muted);font-weight:400}
-.months{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
-.month{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px 12px}
-.month h3{font-size:13px;margin:0 0 6px;font-weight:600;display:flex;justify-content:space-between}
-.month h3 span{color:var(--muted);font-weight:400}
+.search input{font:inherit;font-size:14px;padding:7px 12px;border:1px solid var(--line);border-radius:9px;background:var(--card);color:var(--fg);width:260px}
+.search input:focus{outline:2px solid var(--accent);outline-offset:0;border-color:transparent}
+section.year{margin-top:44px;scroll-margin-top:70px}
+section.year h2{margin:0 0 16px;display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+section.year h2 .yr{font-size:34px;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+section.year h2 small{font-size:14px;color:var(--muted);font-weight:400}
+.months{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:16px}
+.month{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 14px 12px;transition:opacity .15s}
+.month.dim{opacity:.35}
+.month h3{font-size:15px;margin:0 0 10px;font-weight:650;display:flex;justify-content:space-between;align-items:center}
+.pill{font-size:11.5px;font-weight:600;color:var(--accent);background:var(--l1);border-radius:999px;padding:2px 9px}
 .grid{display:grid;grid-template-columns:repeat(7,1fr);gap:3px}
-.dow{font-size:10px;color:var(--muted);text-align:center;padding-bottom:2px}
-.day{aspect-ratio:1;display:flex;align-items:center;justify-content:center;font-size:11.5px;border-radius:5px;color:var(--muted);position:relative}
-.day.has{color:#0b2540;font-weight:600;cursor:pointer;text-decoration:none}
+.dow{font-size:10px;color:var(--muted);text-align:center;padding-bottom:3px;font-weight:600;letter-spacing:.03em}
+.dow.we{opacity:.6}
+.day{aspect-ratio:1;display:flex;align-items:center;justify-content:center;font-size:12px;border-radius:7px;color:var(--muted);position:relative;font-variant-numeric:tabular-nums;opacity:.7}
+.day.has{opacity:1;color:#0b2540;font-weight:650;cursor:pointer;text-decoration:none;transition:transform .08s}
 .day.c1{background:var(--l1)}.day.c2{background:var(--l2)}.day.c3{background:var(--l3);color:#fff}.day.c4{background:var(--l4);color:#fff}
 :root[data-theme=dark] .day.has{color:#fff}
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]) .day.has{color:#fff}}
-.day.has:hover,.day.has:focus{outline:2px solid var(--accent);outline-offset:1px}
-.day.dim{opacity:.18}
-.day sup{position:absolute;top:1px;right:3px;font-size:8px;font-weight:700}
-.solo{max-width:300px}
-#pop{position:absolute;z-index:10;background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 28px rgba(0,0,0,.18);padding:8px;min-width:240px;display:none}
-#pop b{display:block;font-size:12px;color:var(--muted);padding:2px 6px 6px}
-#pop a{display:block;padding:5px 6px;border-radius:6px;text-decoration:none;color:var(--fg);font-size:13.5px}
-#pop a:hover{background:var(--l1)}
-#pop a span{color:var(--muted);font-size:12px}
-#tip{position:fixed;pointer-events:none;z-index:11;background:#1d1d1f;color:#fff;font-size:12px;padding:5px 8px;border-radius:6px;display:none;max-width:320px}
-table.list{width:100%;border-collapse:collapse;margin-top:10px;font-size:13.5px}
-table.list td,table.list th{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
-table.list th{color:var(--muted);font-weight:500;font-size:12px}
+.day.has:hover,.day.has:focus-visible,.day.hl{outline:2px solid var(--accent);outline-offset:1px;transform:scale(1.06)}
+.day.dim{opacity:.15}
+.day sup{position:absolute;top:2px;right:3px;font-size:8.5px;font-weight:700}
+ul.rel{list-style:none;margin:12px 0 0;padding:10px 0 0;border-top:1px solid var(--line);font-size:13px}
+ul.rel li{display:flex;gap:8px;align-items:baseline;padding:2px 0}
+ul.rel li.more-hidden{display:none}
+.month.open ul.rel li.more-hidden{display:flex}
+ul.rel .dd{flex:0 0 22px;text-align:right;color:var(--muted);font-variant-numeric:tabular-nums;font-size:12px}
+ul.rel a{color:var(--fg);text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0}
+ul.rel a:hover{color:var(--accent);text-decoration:underline}
+ul.rel .co{color:var(--muted);font-size:11.5px;white-space:nowrap}
+button.more{margin-top:4px;font:inherit;font-size:12px;color:var(--accent);background:none;border:0;padding:2px 0 0 30px;cursor:pointer}
+.solo{grid-template-columns:minmax(270px,320px)}
+#pop{position:absolute;z-index:10;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 32px rgba(0,0,0,.2);padding:8px;min-width:260px;display:none}
+#pop b{display:block;font-size:12px;color:var(--muted);padding:2px 8px 6px}
+#pop a{display:block;padding:6px 8px;border-radius:7px;text-decoration:none;color:var(--fg);font-size:14px}
+#pop a:hover,#pop a:focus{background:var(--l1);outline:none}
+#pop a span{color:var(--muted);font-size:12px;margin-left:4px}
+#tip{position:fixed;pointer-events:none;z-index:11;background:#1d1d1f;color:#fff;font-size:12.5px;line-height:1.45;padding:7px 10px;border-radius:8px;display:none;max-width:340px;box-shadow:0 6px 20px rgba(0,0,0,.25)}
+#tip span{opacity:.65}
+section.all h2{font-size:22px;margin:0 0 4px}
+section.all p{margin:0 0 8px;color:var(--muted);font-size:14px}
+table.list{width:100%;border-collapse:collapse;font-size:14px}
+table.list td,table.list th{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+table.list th{color:var(--muted);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.05em}
+table.list tbody tr:hover{background:var(--card)}
 table.list td.d{white-space:nowrap;color:var(--muted);font-variant-numeric:tabular-nums}
-footer{margin-top:40px;color:var(--muted);font-size:12.5px}
+table.list td a{text-decoration:none;font-weight:550}
+footer{margin-top:48px;padding-top:16px;border-top:1px solid var(--line);color:var(--muted);font-size:13px}
+@media (max-width:640px){.search{margin-left:0;width:100%}.search input{width:100%}.legend{display:none}}
 """
 
 PAGE_CSS = """
@@ -109,71 +141,115 @@ def js_json(obj):
     return json.dumps(obj, ensure_ascii=False).replace("</", "<\\/")
 
 
+MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+MONTH = ["January", "February", "March", "April", "May", "June", "July", "August",
+         "September", "October", "November", "December"]
+
+
+def nice(date):
+    y, m, d = date.split("-")
+    return f"{int(d)} {MON[int(m) - 1]} {y}"
+
+
+def stats(items):
+    from collections import Counter
+    days = Counter(it["date"] for it in items)
+    months = Counter(it["date"][:7] for it in items)
+    bd, bdn = days.most_common(1)[0]
+    bm, bmn = months.most_common(1)[0]
+    y, m = bm.split("-")
+    return [
+        (str(len(items)), "architectures"),
+        (str(len(days)), "release days"),
+        (nice(bd), f"busiest day: {bdn} releases"),
+        (f"{MONTH[int(m) - 1]} {y}", f"busiest month: {bmn} releases"),
+    ]
+
+
 def index_html(items):
     data = [{k: it[k] for k in ("n", "folder", "name", "date", "company", "decoder", "scale")} for it in items]
     rows = "\n".join(
         f'<tr data-q="{html.escape((it["name"] + " " + it["company"] + " " + it["decoder"]).lower())}">'
-        f'<td class="d">{it["date"]}</td><td><a href="a/{it["folder"]}.html">{html.escape(it["name"])}</a></td>'
+        f'<td class="d">{nice(it["date"])}</td><td><a href="a/{it["folder"]}.html">{html.escape(it["name"])}</a></td>'
         f'<td>{html.escape(it["company"])}</td><td>{html.escape(it["decoder"])}</td><td>{html.escape(it["scale"])}</td></tr>'
         for it in items)
-    first, last = items[0]["date"], items[-1]["date"]
+    first, last = items[0], items[-1]
+    stat_html = "".join(f'<div class="stat"><b>{html.escape(v)}</b><span>{html.escape(k)}</span></div>' for v, k in stats(items))
     return f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <script>try{{const t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t}}catch(e){{}}</script>
-<title>LLM Architecture Gallery: release calendar</title>
+<title>LLM architectures by release day</title>
+<meta name="description" content="{len(items)} LLM architectures from Sebastian Raschka's LLM Architecture Gallery, on a release calendar.">
 <style>{STYLE}{INDEX_CSS}</style></head>
 <body><div class="wrap">
-<header><button id="theme" type="button"></button><h1>LLM Architecture Gallery: release calendar</h1>
-<p>{len(items)} architectures from Sebastian Raschka's <a href="https://sebastianraschka.com/llm-architecture-gallery/">LLM Architecture Gallery</a>,
-placed on the day they were released ({first} to {last}). Click a highlighted day to open that architecture: its diagram, specs and a math overview of every layer.</p></header>
-<div class="legend"><span><i style="background:var(--l1)"></i>1 release</span><span><i style="background:var(--l2)"></i>2</span>
-<span><i style="background:var(--l3)"></i>3</span><span><i style="background:var(--l4)"></i>4+</span>
-<label class="search"><input id="q" type="search" placeholder="Filter by name, company, type…" aria-label="Filter architectures"></label></div>
+<header><button id="theme" type="button"></button>
+<p class="eyebrow">LLM Architecture Gallery · release calendar</p>
+<h1>Every LLM architecture, on the day it was released</h1>
+<p class="lede">{len(items)} architectures from Sebastian Raschka's <a href="https://sebastianraschka.com/llm-architecture-gallery/">LLM Architecture Gallery</a>,
+from {html.escape(first["name"])} ({nice(first["date"])}) to {html.escape(last["name"])} ({nice(last["date"])}).
+Pick a day or a name to open the architecture: its diagram, key specs and the math of every layer.</p>
+<div class="stats">{stat_html}</div></header>
+<div class="bar"><nav class="jump" id="jump" aria-label="Jump to year"></nav>
+<div class="legend" aria-hidden="true">Releases per day <span><i style="background:var(--l1)"></i>1</span><span><i style="background:var(--l2)"></i>2</span>
+<span><i style="background:var(--l3)"></i>3</span><span><i style="background:var(--l4)"></i>4+</span></div>
+<label class="search"><input id="q" type="search" placeholder="Filter: Qwen, DeepSeek, MoE, hybrid…" aria-label="Filter architectures"></label></div>
 <div id="cal"></div>
-<section class="year"><h2>All architectures <small>oldest to newest</small></h2>
+<section class="year all" id="all"><h2>All {len(items)} architectures</h2><p>Oldest first. The filter above applies here too.</p>
 <table class="list"><thead><tr><th>Released</th><th>Architecture</th><th>Company</th><th>Decoder</th><th>Scale</th></tr></thead>
 <tbody id="rows">{rows}</tbody></table></section>
-<footer>All content and diagrams are by Sebastian Raschka; this is an unofficial index that links back to the original gallery.</footer>
+<footer>All content and diagrams are by Sebastian Raschka. This is an unofficial index that links back to the
+<a href="https://sebastianraschka.com/llm-architecture-gallery/">original gallery</a>.</footer>
 </div>
-<div id="pop" role="dialog"></div><div id="tip"></div>
+<div id="pop" role="dialog" aria-label="Releases on this day"></div><div id="tip" role="tooltip"></div>
 <script>
 const DATA={js_json(data)};
 const YEARS={json.dumps(CALENDAR_YEARS)};
-const MONTHS=["January","February","March","April","May","June","July","August","September","October","November","December"];
+const MONTHS={json.dumps(MONTH)},MON={json.dumps(MON)};
 const DOW=["Mo","Tu","We","Th","Fr","Sa","Su"];
+const SHOW=5;
 const byDate={{}};DATA.forEach(d=>(byDate[d.date]=byDate[d.date]||[]).push(d));
 const pad=n=>String(n).padStart(2,"0");
+const nice=k=>{{const [y,m,d]=k.split("-");return `${{+d}} ${{MON[+m-1]}} ${{y}}`}};
 const esc=s=>s.replace(/[&<>"]/g,c=>({{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}}[c]));
+const hay=d=>(d.name+" "+d.company+" "+d.decoder).toLowerCase();
 function monthEl(y,m){{
   const el=document.createElement("div");el.className="month";
   const days=new Date(y,m+1,0).getDate(),start=(new Date(y,m,1).getDay()+6)%7;
-  let cnt=0,cells="";
+  let cells="",rel=[];
   for(let i=0;i<start;i++)cells+="<div></div>";
   for(let d=1;d<=days;d++){{
     const key=`${{y}}-${{pad(m+1)}}-${{pad(d)}}`,list=byDate[key];
     if(!list){{cells+=`<div class="day">${{d}}</div>`;continue}}
-    cnt+=list.length;const c=Math.min(list.length,4);
-    const href=list.length===1?`a/${{list[0].folder}}.html`:"#";
-    cells+=`<a class="day has c${{c}}" href="${{href}}" data-date="${{key}}">${{d}}${{list.length>1?`<sup>${{list.length}}</sup>`:""}}</a>`;
+    const c=Math.min(list.length,4),href=list.length===1?`a/${{list[0].folder}}.html`:"#";
+    const label=`${{nice(key)}}: ${{list.map(x=>x.name).join(", ")}}`;
+    cells+=`<a class="day has c${{c}}" href="${{href}}" data-date="${{key}}" aria-label="${{esc(label)}}">${{d}}${{list.length>1?`<sup>${{list.length}}</sup>`:""}}</a>`;
+    list.forEach(x=>rel.push([d,x]));
   }}
-  el.innerHTML=`<h3>${{MONTHS[m]}} <span>${{cnt?cnt+" release"+(cnt>1?"s":""):""}}</span></h3><div class="grid">${{DOW.map(x=>`<div class="dow">${{x}}</div>`).join("")}}${{cells}}</div>`;
+  const items=rel.map(([d,x],i)=>`<li class="${{i>=SHOW?"more-hidden":""}}" data-date="${{x.date}}" data-q="${{esc(hay(x))}}"><span class="dd">${{d}}</span>`+
+    `<a href="a/${{x.folder}}.html" title="${{esc(x.name)}}">${{esc(x.name)}}</a><span class="co">${{esc(x.company)}}</span></li>`).join("");
+  const more=rel.length>SHOW?`<button class="more" type="button">+${{rel.length-SHOW}} more</button>`:"";
+  el.innerHTML=`<h3>${{MONTHS[m]}} <span class="pill">${{rel.length}}</span></h3>`+
+    `<div class="grid">${{DOW.map((x,i)=>`<div class="dow${{i>4?" we":""}}">${{x}}</div>`).join("")}}${{cells}}</div><ul class="rel">${{items}}</ul>${{more}}`;
   return el;
 }}
-function yearSection(y,months,title){{
+function yearSection(y,months){{
   const s=document.createElement("section");s.className="year";s.id="y"+y;
   const n=DATA.filter(d=>d.date.startsWith(y+"-")).length;
-  s.innerHTML=`<h2>${{title||y}} <small>${{n}} architecture${{n>1?"s":""}}</small></h2>`;
+  s.innerHTML=`<h2><span class="yr">${{y}}</span><small>${{n}} architecture${{n>1?"s":""}} · ${{months.length}} month${{months.length>1?"s":""}} with releases</small></h2>`;
   const g=document.createElement("div");g.className="months";
   months.forEach(m=>g.appendChild(monthEl(y,m)));s.appendChild(g);return s;
 }}
-const cal=document.getElementById("cal");
-// 2019 stands alone: only the months that had a release.
-const early=[...new Set(DATA.filter(d=>+d.date.slice(0,4)<YEARS[0]).map(d=>d.date.slice(0,4)))];
-early.forEach(y=>{{const ms=[...new Set(DATA.filter(d=>d.date.startsWith(y)).map(d=>+d.date.slice(5,7)-1))];
-  const s=yearSection(+y,ms,y);s.querySelector(".months").classList.add("solo");cal.appendChild(s)}});
-// Only months that had at least one release.
+const cal=document.getElementById("cal"),jump=document.getElementById("jump");
 const monthsWith=y=>[...Array(12).keys()].filter(m=>DATA.some(d=>d.date.startsWith(`${{y}}-${{pad(m+1)}}-`)));
-YEARS.forEach(y=>{{const ms=monthsWith(y);if(ms.length)cal.appendChild(yearSection(y,ms))}});
+// Years before the first calendar year (2019) get their own compact block.
+const early=[...new Set(DATA.map(d=>+d.date.slice(0,4)).filter(y=>y<YEARS[0]))];
+[...early,...YEARS].forEach(y=>{{
+  const ms=monthsWith(y);if(!ms.length)return;
+  const s=yearSection(y,ms);if(early.includes(y))s.querySelector(".months").classList.add("solo");cal.appendChild(s);
+  const n=DATA.filter(d=>d.date.startsWith(y+"-")).length;
+  jump.insertAdjacentHTML("beforeend",`<a href="#y${{y}}">${{y}}<small>${{n}}</small></a>`);
+}});
+jump.insertAdjacentHTML("beforeend",`<a href="#all">All</a>`);
 const themeBtn=document.getElementById("theme"),mq=matchMedia("(prefers-color-scheme: dark)");
 const curTheme=()=>document.documentElement.dataset.theme||(mq.matches?"dark":"light");
 function paintBtn(){{const d=curTheme()==="dark";themeBtn.textContent=d?"☀":"☾";
@@ -183,27 +259,35 @@ themeBtn.addEventListener("click",()=>{{const t=curTheme()==="dark"?"light":"dar
 mq.addEventListener("change",paintBtn);paintBtn();
 const pop=document.getElementById("pop"),tip=document.getElementById("tip");
 document.addEventListener("click",e=>{{
+  const b=e.target.closest("button.more");
+  if(b){{const m=b.closest(".month"),open=m.classList.toggle("open");
+    const n=m.querySelectorAll("li.more-hidden").length;b.textContent=open?"Show fewer":`+${{n}} more`;return}}
   const a=e.target.closest(".day.has");
   if(a&&byDate[a.dataset.date].length>1){{
     e.preventDefault();const list=byDate[a.dataset.date],r=a.getBoundingClientRect();
-    pop.innerHTML=`<b>${{a.dataset.date}} · ${{list.length}} releases</b>`+list.map(d=>`<a href="a/${{d.folder}}.html">${{esc(d.name)}} <span>${{esc(d.company)}}</span></a>`).join("");
-    pop.style.display="block";
-    pop.style.left=Math.min(window.scrollX+r.left,window.scrollX+document.documentElement.clientWidth-pop.offsetWidth-10)+"px";
+    pop.innerHTML=`<b>${{nice(a.dataset.date)}} · ${{list.length}} releases</b>`+list.map(d=>`<a href="a/${{d.folder}}.html">${{esc(d.name)}}<span>${{esc(d.company)}}</span></a>`).join("");
+    pop.style.display="block";tip.style.display="none";
+    pop.style.left=Math.max(10,Math.min(window.scrollX+r.left,window.scrollX+document.documentElement.clientWidth-pop.offsetWidth-10))+"px";
     pop.style.top=(window.scrollY+r.bottom+6)+"px";pop.querySelector("a").focus();return;
   }}
   if(!e.target.closest("#pop"))pop.style.display="none";
 }});
 document.addEventListener("keydown",e=>{{if(e.key==="Escape")pop.style.display="none"}});
+let hl=null;
 document.addEventListener("mouseover",e=>{{
-  const a=e.target.closest(".day.has");if(!a){{tip.style.display="none";return}}
-  tip.innerHTML=`<b>${{a.dataset.date}}</b><br>`+byDate[a.dataset.date].map(d=>esc(d.name)).join("<br>");tip.style.display="block";
+  const li=e.target.closest("ul.rel li");
+  if(hl)hl.classList.remove("hl");hl=null;
+  if(li){{hl=document.querySelector(`.day.has[data-date="${{li.dataset.date}}"]`);if(hl)hl.classList.add("hl")}}
+  const a=e.target.closest(".day.has");if(!a||pop.style.display==="block"){{tip.style.display="none";return}}
+  tip.innerHTML=`<b>${{nice(a.dataset.date)}}</b><br>`+byDate[a.dataset.date].map(d=>`${{esc(d.name)}} <span>· ${{esc(d.company)}}</span>`).join("<br>");tip.style.display="block";
 }});
-document.addEventListener("mousemove",e=>{{tip.style.left=(e.clientX+14)+"px";tip.style.top=(e.clientY+14)+"px"}});
+document.addEventListener("mousemove",e=>{{tip.style.left=Math.min(e.clientX+14,innerWidth-tip.offsetWidth-8)+"px";tip.style.top=(e.clientY+16)+"px"}});
 document.getElementById("q").addEventListener("input",e=>{{
   const q=e.target.value.trim().toLowerCase();
-  document.querySelectorAll(".day.has").forEach(a=>{{
-    const hit=!q||byDate[a.dataset.date].some(d=>(d.name+" "+d.company+" "+d.decoder).toLowerCase().includes(q));
-    a.classList.toggle("dim",!hit)}});
+  document.querySelectorAll(".day.has").forEach(a=>a.classList.toggle("dim",!!q&&!byDate[a.dataset.date].some(d=>hay(d).includes(q))));
+  document.querySelectorAll(".month").forEach(m=>{{
+    let any=!q;m.querySelectorAll("ul.rel li").forEach(li=>{{const hit=!q||li.dataset.q.includes(q);li.style.display=q?(hit?"flex":"none"):"";any=any||hit}});
+    m.classList.toggle("dim",!any);const b=m.querySelector("button.more");if(b)b.style.display=q?"none":""}});
   document.querySelectorAll("#rows tr").forEach(r=>r.style.display=!q||r.dataset.q.includes(q)?"":"none");
 }});
 </script></body></html>
