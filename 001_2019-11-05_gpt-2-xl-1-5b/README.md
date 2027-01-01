@@ -29,6 +29,81 @@
 | Pretraining data | 40 GB of text; over 8M documents WebText corpus size after filtering and deduplication. The report does not provide a total training-token count. ([GPT-2 report](https://cdn.openai.com/better-language-models/language_models_are_unsupervised_multitask_learners.pdf)) |
 | Post-training methods | None (base model) Original pretrained language model; no instruction or preference post-training in this release. ([GPT-2 report](https://cdn.openai.com/better-language-models/language_models_are_unsupervised_multitask_learners.pdf)) |
 
+<!-- math-overview:start -->
+## Math overview
+
+Notation follows [Inside the Transformer](https://factity.github.io/safe-ai/interp_test). $h^{(\ell)} \in \mathbb{R}^{T\times d_{\text{model}}}$ is the residual stream after layer $\ell$, $\bar h$ its normalized copy, $n_h$ the number of query heads, $n_{kv}$ the number of key/value heads, $d_h$ the head width, and $|V|$ the vocabulary size. Context window: 1,024 tokens.
+
+### 1. Token embedding
+
+Each token id $x_t$ selects one row of the learned embedding matrix. A second learned table adds absolute position, followed by dropout:
+
+$$
+h^{(0)}_t = \mathrm{Dropout}\big(W_E[x_t] + W_P[t]\big), \qquad W_P \in \mathbb{R}^{T_{\max} \times d_{\text{model}}}
+$$
+
+### 2. Normalization: LayerNorm
+
+LayerNorm centres and rescales each token vector, with a learned gain $\gamma$ and bias $\beta$:
+
+$$
+\mathrm{LN}(x) = \gamma \odot \frac{x - \mu}{\sqrt{\sigma^2 + \varepsilon}} + \beta, \quad \mu = \tfrac{1}{d}\textstyle\sum_i x_i,\; \sigma^2 = \tfrac{1}{d}\textstyle\sum_i (x_i-\mu)^2
+$$
+
+### 3. Attention: MHA (multi-head attention)
+
+Every query head $i$ has its own key and value head ($n_{kv} = n_h$). Here $\bar h$ is the normalized residual stream and $M$ is the causal mask. GPT-2 uses one fused $W_{c\_attn} \in \mathbb{R}^{d\times 3d}$ with biases for Q, K and V.
+
+$$
+Q_i = \bar h\, W^Q_i,\quad K_{i} = \bar h\, W^K_{i},\quad V_{i} = \bar h\, W^V_{i},\qquad W^{Q,K,V} \in \mathbb{R}^{d_{\text{model}} \times d_h}
+$$
+
+$$
+S_i = \frac{Q_i K_{i}^{\top}}{\sqrt{d_h}} + M,\qquad M_{ts} = \begin{cases} 0 & s \le t \\ -\infty & s > t \end{cases}
+$$
+
+$$
+O_i = \mathrm{softmax}(S_i)\, V_{i},\qquad \mathrm{Attn}(\bar h) = [O_1;\dots;O_{n_h}]\, W^O
+$$
+
+### 4. Feed-forward: GELU MLP
+
+A position-wise two-layer MLP with $d_{ff} = 4\,d_{\text{model}}$:
+
+$$
+\mathrm{FFN}(x) = \mathrm{GELU}(x W_1 + b_1)\, W_2 + b_2,\qquad \mathrm{GELU}(z) = z\,\Phi(z) \approx \tfrac{z}{2}\Big(1+\tanh\big[\sqrt{2/\pi}\,(z + 0.044715 z^3)\big]\Big)
+$$
+
+### 5. Decoder block and residual stream
+
+$\mathrm{Mix}$ is the layer's token mixer from section 3. Pre-norm: each sublayer reads a normalized copy of the residual stream and adds its output back:
+
+$$
+u^{(\ell)} = h^{(\ell-1)} + \mathrm{Mix}\big(\mathrm{LN}(h^{(\ell-1)})\big),\qquad h^{(\ell)} = u^{(\ell)} + \mathrm{FFN}\big(\mathrm{LN}(u^{(\ell)})\big)
+$$
+
+### 6. Layer stack
+
+Layer mix: **48 MHA**.
+
+$$
+h^{(L)} = \big(\mathrm{Block}_L \circ \cdots \circ \mathrm{Block}_1\big)\big(h^{(0)}\big)
+$$
+
+KV cache per token (bf16, from the fact sheet): 300 KiB · High. For softmax-attention layers it is $2\, n_{kv}\, d_h$ values per layer.
+
+### 7. Unembedding and next-token probability
+
+The embedding is tied, so $W_U = W_E^{\top}$. The final normalized hidden state is projected to vocabulary logits, then sampled with temperature $\tau$:
+
+$$
+z = \mathrm{LN}\big(h^{(L)}_t\big)\, W_U \in \mathbb{R}^{|V|},\qquad P(x_{t+1} = v \mid x_{\le t}) = \frac{e^{z_v/\tau}}{\sum_{u} e^{z_u/\tau}}
+$$
+
+Training minimizes next-token cross-entropy, $\mathcal{L} = -\frac{1}{T}\sum_t \log P(x_{t+1}\mid x_{\le t})$.
+
+<!-- math-overview:end -->
+
 ## Related concepts
 
 [MHA](https://sebastianraschka.com/llm-architecture-gallery/mha/)

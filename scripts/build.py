@@ -100,7 +100,7 @@ for i, r in enumerate(rows, 1):
 T = ["# LLM Architecture Gallery — chronological index", "",
      f"One folder per architecture in Sebastian Raschka's [LLM Architecture Gallery]({GALLERY}), "
      f"sorted from the oldest release to the newest ({len(rows)} architectures, {rows[0]['date']} → {rows[-1]['date']}).", "",
-     "Each folder holds a `README.md` (diagram, specs, training facts, links) and a `metadata.json` with the same data.", "",
+     "Each folder holds a `README.md` (diagram, specs, training facts, a math overview of every layer, links) and a `metadata.json` with the same data.", "",
      "All content and diagrams are by Sebastian Raschka; this repo is an unofficial index that links back to the original. "
      "Folder names are `NNN_release-date_slug`, so they list in release order.", "",
      "| # | Release date | Architecture | Company | Decoder type | Scale |", "|---|---|---|---|---|---|"]
@@ -109,3 +109,7 @@ for i, folder, r in index:
 T += ["", "Regenerate with `python3 scripts/build.py <output-dir>` after re-downloading the pages (see `scripts/`).", ""]
 open(os.path.join(OUT, "README.md"), "w").write("\n".join(T))
 print(len(rows), "folders written")
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import math_overview  # noqa: E402
+math_overview.main(OUT)

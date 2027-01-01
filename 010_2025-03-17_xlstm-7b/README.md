@@ -29,6 +29,77 @@
 | Pretraining data | ~2.3T tokens DCLM and selected high-quality data. ([Model card](https://huggingface.co/NX-AI/xLSTM-7b)) |
 | Post-training methods | None (base model) The linked xLSTM-7b release is a pretrained completion model. ([Model card](https://huggingface.co/NX-AI/xLSTM-7b)) |
 
+<!-- math-overview:start -->
+## Math overview
+
+Notation follows [Inside the Transformer](https://factity.github.io/safe-ai/interp_test). $h^{(\ell)} \in \mathbb{R}^{T\times d_{\text{model}}}$ is the residual stream after layer $\ell$, $\bar h$ its normalized copy, $n_h$ the number of query heads, $n_{kv}$ the number of key/value heads, $d_h$ the head width, and $|V|$ the vocabulary size. Context window: No explicit limit tokens.
+
+### 1. Token embedding
+
+Each token id $x_t$ selects one row of the learned embedding matrix. No position vector is added here; position enters inside attention.
+
+$$
+h^{(0)}_t = W_E[x_t] \in \mathbb{R}^{d_{\text{model}}}, \qquad W_E \in \mathbb{R}^{|V| \times d_{\text{model}}}
+$$
+
+### 2. Normalization: RMSNorm
+
+RMSNorm drops the mean subtraction and the bias. It rescales each token vector by its root mean square:
+
+$$
+\mathrm{RMSNorm}(x) = \gamma \odot \frac{x}{\sqrt{\tfrac{1}{d}\sum_{i=1}^{d} x_i^2 + \varepsilon}}
+$$
+
+### 3. Token mixer: mLSTM (matrix-memory LSTM)
+
+xLSTM replaces attention with a recurrent matrix memory. Exponential input and forget gates write outer products into $C_t$:
+
+$$
+C_t = f_t\, C_{t-1} + i_t\, v_t k_t^{\top},\qquad n_t = f_t\, n_{t-1} + i_t\, k_t
+$$
+
+$$
+\tilde h_t = \frac{C_t\, q_t}{\max\{|n_t^{\top} q_t|,\, 1\}},\qquad h_t = o_t \odot \tilde h_t,\qquad i_t = e^{\tilde\imath_t},\; f_t = \sigma(\tilde f_t)
+$$
+
+### 4. Feed-forward: SwiGLU
+
+A gated MLP: $W_1, W_3 \in \mathbb{R}^{d_{\text{model}}\times d_{ff}}$, $W_2 \in \mathbb{R}^{d_{ff}\times d_{\text{model}}}$, with no biases:
+
+$$
+\mathrm{FFN}(x) = \big(\mathrm{SiLU}(x W_1) \odot x W_3\big) W_2,\qquad \mathrm{SiLU}(z) = z\,\sigma(z)
+$$
+
+### 5. Decoder block and residual stream
+
+$\mathrm{Mix}$ is the layer's token mixer from section 3. Pre-norm: each sublayer reads a normalized copy of the residual stream and adds its output back:
+
+$$
+u^{(\ell)} = h^{(\ell-1)} + \mathrm{Mix}\big(\mathrm{RMSNorm}(h^{(\ell-1)})\big),\qquad h^{(\ell)} = u^{(\ell)} + \mathrm{FFN}\big(\mathrm{RMSNorm}(u^{(\ell)})\big)
+$$
+
+### 6. Layer stack
+
+Layer mix: **32 mLSTM**.
+
+$$
+h^{(L)} = \big(\mathrm{Block}_L \circ \cdots \circ \mathrm{Block}_1\big)\big(h^{(0)}\big)
+$$
+
+KV cache per token (bf16, from the fact sheet): 0 B · No cache. Recurrent layers keep a fixed-size state instead, whatever the context length.
+
+### 7. Unembedding and next-token probability
+
+The final normalized hidden state is projected to vocabulary logits, then sampled with temperature $\tau$:
+
+$$
+z = \mathrm{RMSNorm}\big(h^{(L)}_t\big)\, W_U \in \mathbb{R}^{|V|},\qquad P(x_{t+1} = v \mid x_{\le t}) = \frac{e^{z_v/\tau}}{\sum_{u} e^{z_u/\tau}}
+$$
+
+Training minimizes next-token cross-entropy, $\mathcal{L} = -\frac{1}{T}\sum_t \log P(x_{t+1}\mid x_{\le t})$.
+
+<!-- math-overview:end -->
+
 ## Related concepts
 
 [RMSNorm](https://sebastianraschka.com/llms-from-scratch/ch04/09_rmsnorm/)
