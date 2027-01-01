@@ -7,11 +7,14 @@ release), with 2019 in its own block. Each day that had a release links to that 
 with several releases opens a small list). Every architecture page renders the
 folder's README.md in the browser: marked for Markdown, KaTeX for the math, Mermaid for the layer flowcharts
 overview section only, so dollar amounts elsewhere in the text stay plain.
+
+The imitation-game/ film is a single self-contained page, copied across as it is.
 """
 import glob
 import html
 import json
 import os
+import shutil
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -351,6 +354,9 @@ def main(out):
         nxt = items[k + 1] if k + 1 < len(items) else None
         with open(os.path.join(out, "a", it["folder"] + ".html"), "w") as fh:
             fh.write(page_html(it, prev, nxt))
+    film = os.path.join(out, "imitation-game")
+    os.makedirs(film, exist_ok=True)
+    shutil.copy(os.path.join(ROOT, "imitation-game", "index.html"), film)
     open(os.path.join(out, ".nojekyll"), "w").close()
     print(f"wrote {out}/index.html and {len(items)} architecture pages")
 
